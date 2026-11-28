@@ -147,7 +147,9 @@ heater_temp: 50.0
 pin: ^...
 press_gcode:
 release_gcode:
-    VRTX_DOCK_HEAD_RELEASED
+    {% if printer.toolchanger is defined and printer.toolchanger.status == "ready" and printer.toolchanger.tool_number >= 0 %}
+        VRTX_DOCK_HEAD_RELEASED
+    {% endif %}
 
 [gcode_button dock_0]
 pin: ^toolbox:...
