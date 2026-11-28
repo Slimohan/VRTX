@@ -127,7 +127,9 @@ Two kinds of switch, both read as `[gcode_button]` so Klipper and Kalico treat t
 pin: ^...
 press_gcode:
 release_gcode:
-    VRTX_DOCK_HEAD_RELEASED
+    {% if printer.toolchanger is defined and printer.toolchanger.status == "ready" and printer.toolchanger.tool_number >= 0 %}
+        VRTX_DOCK_HEAD_RELEASED
+    {% endif %}
 
 # One switch per dock: pressed while that tool sits in its dock
 [gcode_button dock_0]
@@ -171,7 +173,7 @@ If a check fails the change stops with an error that says what the combination m
 
 With `silent` or `next` every T command reads the switches first as well. Switches that do not add up (two empty docks, a tool on the carriage with every dock full) are reported, and a T command is refused until they do. An empty carriage while the changer still has a tool: klipper-toolchanger cannot be told "no tool" without moving, so VRTX resets it with an error message and sets it up from the switches a moment later (a T command that met this has to be sent again). `VRTX_SYNC_TOOL` does the same check by hand, also with `manual_sync: 'off'`. A tool put on by hand may not sit exactly like one the printer picked up: its offsets are the saved ones.
 
-**While printing:** continuous watching is not the job of a dock macro. `VRTX_DOCK_HEAD_RELEASED` (called from the `release_gcode` above) reports and pauses a running print if the carriage switch lets go while a tool is selected and no tool change is running. Give the switch a debounce (`debounce_delay: 0.1`) so vibration does not trigger it.
+**While printing:** continuous watching is not the job of a dock macro. `VRTX_DOCK_HEAD_RELEASED` (called from the `release_gcode` above) reports and pauses a running print if the carriage switch lets go while a tool is selected and no tool change is running. Give the switch a debounce (`debounce_delay: 0.1`) so vibration does not trigger it. The `{% if %}` in the `release_gcode` is needed: Klipper renders `release_gcode` when the switch lets go, but a macro that it calls starts only after the running tool change is over. Without the `{% if %}` every tool change, where the switch lets go for a moment as the old tool leaves, ends with the message that the tool may have fallen off.
 
 **Why not klipper-toolchanger's own `detection_pin`?** It is made for one switch per tool, so it tells the tools apart. You have one switch on the carriage, which can only say "a tool is attached", and these macros already know which tool they expect. Leave `detection_pin` out of the `[tool]` sections unless every tool has its own, and then both can be used together.
 
