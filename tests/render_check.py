@@ -8,7 +8,7 @@ Klipper builds a macro with Jinja2 and the delimiters {% %} and { }. This does t
 a stand-in for the `printer` object (three tools, a Nudge probe, a Voron-sized bed) and
 prints the lines a macro would run. It checks the Nudge clear height, the error watchdog,
 the return move and the two endings of VRTX_CALIBRATE (park_after_calibrate 0 and 1). It also
-checks the order of the dock moves (z_hop above 0: hop, sideways, Z; z_hop 0: lift to safe_z first).
+checks the order of the dock moves (z_hop above 0: hop, sideways, Z, no hop on the way back; z_hop 0: lift to safe_z first).
 It cannot check what the lines do on a real printer.
 """
 import os
@@ -323,9 +323,12 @@ def main():
     p = dock_state(z_hop=10, z=340.0)
     begin, _ = render("_VRTX_DOCK_BEGIN", p)
     check("z_hop 10 at the axis maximum: no hop move, no move beyond the limit", notes(begin) == [], begin)
+    for z in (20.0, 300.0):
+        p = dock_state(z_hop=10, z=z)
+        end, _ = render("_VRTX_DOCK_END", p)
+        check("z_hop 10, Z %.0f: no hop and no lift at the end, the way back is not preceded by a Z move" % z,
+              notes(end) == [], end)
     p = dock_state(z_hop=10, z=300.0)
-    end, _ = render("_VRTX_DOCK_END", p)
-    check("z_hop 10: at the end a 10 mm hop before the way back to the print", notes(end) == ["z_hop"] and zvalue(end[-1]) == 310.0, end)
     restore, _ = render("_VRTX_DOCK_RESTORE", p, RX=120.0, RY=200.0, RZ=20.0)
     check("z_hop 10: the way back is sideways, then Z",
           notes(restore) == ["back_to_print_xy", "back_to_print_z"], restore)
@@ -333,8 +336,8 @@ def main():
     check("z_hop 10: after a failed check the slow lift to safe_z stays", notes(end) == ["up_to_safe_z"], end)
     begin, _ = render("_VRTX_DOCK_BEGIN", dock_state(z_hop=10), DRY=1)
     end, _ = render("_VRTX_DOCK_END", dock_state(z_hop=10), DRY=1)
-    check("z_hop 10: a dry run shows the hop, not a lift to safe_z",
-          notes(begin) == ["z_hop"] and notes(end) == ["z_hop"], (begin, end))
+    check("z_hop 10: a dry run shows the hop at the start, nothing at the end",
+          notes(begin) == ["z_hop"] and notes(end) == [], (begin, end))
 
     # the setting is only for z_mode absolute, and must be a number of 0 or more
     for zm in ("keep", "lift"):
