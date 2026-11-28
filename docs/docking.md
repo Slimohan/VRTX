@@ -17,13 +17,13 @@ This is the docking part of VRTX. The calibration (`vrtx.cfg`) and the tool comm
 
 A pickup of tool `n` does this, every number from your settings:
 
-1. Go up to `safe_z` if the carriage is lower.
-2. Travel sideways at that height to the first step of the entry path, go down there.
+1. Go up to `safe_z` if the carriage is lower. (Not with `xy_first: 1`, see the settings below: then there is no lift here.)
+2. Travel sideways at that height to the first step of the entry path, go down there. (With `xy_first: 1`: travel sideways at the Z the carriage is at, then make the Z move.)
 3. Walk the entry path (the pickup path for a pickup, the drop-off path for a drop-off; both are the approach path unless you give them their own), the last move into the dock position is slow (`engage_speed`).
 4. Wait `seat_dwell` ms.
 5. Walk the exit path of that action out of the dock, slowly (`pullout_speed`), optionally checking the carriage switch on the way.
 6. Once the carriage is out, read both switches and compare with what must be true now (see [Tool switches](#tool-switches)).
-7. Go up to `safe_z`, then sideways to where the print was, then down. (Only if you pass the restore position, see below.)
+7. Go up to `safe_z`, then sideways to where the print was, then down. (Only if you pass the restore position, see below. With `xy_first: 1` there is no lift to `safe_z`: sideways to the print position, then Z.)
 
 A drop-off is the same with its own entry and exit path. It is called for the old tool first and for the new tool second during `T1`, `SELECT_TOOL` and so on, all handled by klipper-toolchanger.
 
@@ -77,6 +77,7 @@ Open `VRTX/vrtx.cfg` and go to section 7 (dock positions). Part 1 has the shared
 | `switch_settle` | Wait in ms after the carriage stops before reading the switches |
 | `z_mode` | `absolute` (default): the dock moves use `safe_z` and the Z of the dock. `keep`: no dock move has a Z part. `lift`: up to `safe_z` when lower before the dock moves, back to the print Z after, the dock steps have no Z. `keep` and `lift` are for printers whose bed moves in Z, see [below](#printers-whose-bed-moves-in-z). |
 | `lift_min` | `z_mode: lift` only: go at least this many mm above the print Z before the dock moves (default 0 = only `safe_z`). |
+| `xy_first` | `0` (default): the lift to `safe_z` comes before the sideways travel, at the start and at the end of a change. `1`: sideways first, then Z, then the dock path, and the same on the way back to the print. For printers whose tool cables loop when the carriage goes up first. Only with `z_mode: absolute`; the check refuses it with `keep` and `lift`. The sideways move runs at the Z the carriage has, so the carriage must already be clear of the print when the change starts. After a failed check the slow lift to `safe_z` still happens. |
 | `travel_accel` | Acceleration of the lift to `safe_z` and of the way back to the print: `fast` (default, `accel_fast`), `slow`, `print` (the acceleration the print had) or mm/s². |
 | `prime_before_restore` | `1` = after a pickup that is followed by a first prime (`first_prime` with a `prime_macro`), the way back to the print waits until after the prime, so the `prime_macro` goes from the dock straight to its brush. It can call `VRTX_DOCK_RESTORE_PENDING` when it is done at the brush (before it pushes the retract back); otherwise VRTX goes back after the prime. `0` (default) = back to the print first. |
 | `lane_guard` | `1` = a carriage that is between the first entry step and the docks goes straight out to the line of that step first, then sideways. For `keep` / `lift`, where the paths are the only clearance. `0` (default) = straight to the first step. |
