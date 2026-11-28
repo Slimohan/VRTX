@@ -348,15 +348,15 @@ def main():
     check("z_hop 10: a dry run shows the hop at the start, nothing at the end",
           notes(begin) == ["z_hop"] and notes(end) == [], (begin, end))
 
-    # the setting is only for z_mode absolute, and must be a number of 0 or more
+    # keep and lift do not use the hop, and are not refused for a z_hop that stays in the file
     for zm in ("keep", "lift"):
         p = dock_state(z_hop=10, z_mode=zm)
         try:
             render("_VRTX_DOCK_VALIDATE", p, T=0)
-            ok = False
+            ok = True
         except Raise as e:
-            ok = "z_hop" in str(e)
-        check("z_hop 10 with z_mode %s is refused by the check" % zm, ok)
+            ok = False
+        check("z_hop 10 with z_mode %s: the check passes (the setting is just not used)" % zm, ok)
         begin, _ = render("_VRTX_DOCK_BEGIN", p)
         check("z_hop 10 with z_mode %s: the hop is not used" % zm, "z_hop" not in notes(begin), begin)
     p = dock_state(z_hop=10)
