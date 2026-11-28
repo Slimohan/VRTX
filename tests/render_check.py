@@ -7,7 +7,8 @@ that comes out. No Klipper needed, only Jinja2.
 Klipper builds a macro with Jinja2 and the delimiters {% %} and { }. This does the same with
 a stand-in for the `printer` object (three tools, a Nudge probe, a Voron-sized bed) and
 prints the lines a macro would run. It checks the Nudge clear height, the error watchdog,
-the return move and the two endings of VRTX_CALIBRATE (park_after_calibrate 0 and 1).
+the return move and the two endings of VRTX_CALIBRATE (park_after_calibrate 0 and 1). It also
+checks the order of the dock moves (z_hop above 0: hop, sideways, Z, no hop on the way back; z_hop 0: lift to safe_z first).
 It cannot check what the lines do on a real printer.
 """
 import os
@@ -18,6 +19,7 @@ import jinja2
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE = os.path.join(REPO, "vrtx.cfg")
+DOCK = os.path.join(REPO, "vrtx_dock.cfg")
 
 
 class D(dict):
@@ -58,6 +60,7 @@ def load_macros(path):
 
 
 MACROS = load_macros(CORE)
+MACROS.update(load_macros(DOCK))
 
 
 class Raise(Exception):
@@ -258,6 +261,108 @@ def main():
     lines, _ = render("VRTX_CALIBRATE", p, SAVE=0)
     check("calibrate: not homed -> refuses, no arming",
           any("Home all axes" in l for l in lines) and "_VRTX_CAL_ARM" not in lines, lines)
+
+    # --- dock move order: z_hop ---------------------------------------------------------------
+    def dock_state(z_hop=None, z_mode="absolute", z=20.0, failed=0):
+        settings = d(safe_z=40.0, z_mode=z_mode, lift_min=0, travel_speed=200.0, z_speed=20.0,
+                     approach_speed=40.0, engage_speed=8.0, pullout_speed=8.0, travel_accel="fast",
+                     accel_fast=0, accel_slow=0, lane_guard=0, approach="0,-25,0/0,-5,0",
+                     pickup_in="", dropoff_in="", pickup_out="", dropoff_out="", seat_dwell=300,
+                     check_switches=0, restore_move=1)
+        if z_hop is not None:
+            settings["z_hop"] = z_hop
+        pr = printer_state()
+        pr["toolhead"].position = d(x=150.0, y=200.0, z=z)
+        pr["toolhead"].max_accel = 3000
+        pr["gcode_macro _VRTX_DOCK_SETTINGS"] = settings
+        pr["gcode_macro _VRTX_DOCK_STATE"] = d(force_printing=0, failed=failed, check_problems=0,
+                                               accel_saved=0, print_accel=0.0)
+        pr["gcode_macro _VRTX_DOCK_T0"] = d(taught=1, park_x=5.0, park_y=60.0, park_z=300.0,
+                                            approach="", pickup_in="", dropoff_in="",
+                                            pickup_out="", dropoff_out="")
+        return pr
+
+    def notes(lines):
+        return [re.search(r"NOTE=(\S+)", l).group(1) for l in lines if l.startswith("_VRTX_DOCK_GO")]
+
+    def zvalue(line):
+        return float(re.search(r" Z=(\S+)", line).group(1))
+
+    # default (z_hop missing, as in an old config, or 0): the lift to safe_z comes first
+    for label, hop in (("missing (old config)", None), ("0", 0)):
+        p = dock_state(z_hop=hop)
+        begin, _ = render("_VRTX_DOCK_BEGIN", p)
+        walk, _ = render("_VRTX_DOCK_WALK", p, T=0, MODE="pickup_in")
+        check("z_hop %s: lift to safe_z first, then sideways, then Z" % label,
+              notes(begin + walk)[:3] == ["up_to_safe_z", "to_first_pickup_in_step", "down_to_first_pickup_in_step"],
+              notes(begin + walk))
+        end, _ = render("_VRTX_DOCK_END", p)
+        check("z_hop %s: the lift at the end is still there" % label, notes(end) == ["up_to_safe_z"], end)
+
+    # z_hop 10: hop, sideways (X and Y together), Z, then the path
+    p = dock_state(z_hop=10, z=20.0)
+    begin, _ = render("_VRTX_DOCK_BEGIN", p)
+    walk, _ = render("_VRTX_DOCK_WALK", p, T=0, MODE="pickup_in")
+    seq = notes(begin + walk)
+    check("z_hop 10: hop, then sideways, then Z, then the path",
+          seq[:4] == ["z_hop", "to_first_pickup_in_step", "down_to_first_pickup_in_step", "pickup_in_step_2"], seq)
+    hop_line = [l for l in begin if "NOTE=z_hop" in l][0]
+    check("z_hop 10: the hop is 10 mm above the Z the carriage is at (20 -> 30), not safe_z",
+          zvalue(hop_line) == 30.0 and " X=" not in hop_line and " Y=" not in hop_line, hop_line)
+    first = [l for l in walk if "to_first_pickup_in_step" in l][0]
+    zmove = [l for l in walk if "down_to_first_pickup_in_step" in l][0]
+    check("z_hop 10: the sideways move is X and Y together without Z, the Z move has no X or Y",
+          " X=" in first and " Y=" in first and " Z=" not in first and " X=" not in zmove and " Y=" not in zmove,
+          (first, zmove))
+    p = dock_state(z_hop=10, z=300.0)
+    begin, _ = render("_VRTX_DOCK_BEGIN", p)
+    check("z_hop 10 at Z 300 (the docks): hops to 310", zvalue(begin[-1]) == 310.0, begin)
+    p = dock_state(z_hop=10, z=335.0)
+    begin, _ = render("_VRTX_DOCK_BEGIN", p)
+    check("z_hop 10 near the top (335, axis max 340): hop stops at the axis maximum", zvalue(begin[-1]) == 340.0, begin)
+    p = dock_state(z_hop=10, z=340.0)
+    begin, _ = render("_VRTX_DOCK_BEGIN", p)
+    check("z_hop 10 at the axis maximum: no hop move, no move beyond the limit", notes(begin) == [], begin)
+    for z in (20.0, 300.0):
+        p = dock_state(z_hop=10, z=z)
+        end, _ = render("_VRTX_DOCK_END", p)
+        check("z_hop 10, Z %.0f: no hop and no lift at the end, the way back is not preceded by a Z move" % z,
+              notes(end) == [], end)
+    p = dock_state(z_hop=10, z=300.0)
+    restore, _ = render("_VRTX_DOCK_RESTORE", p, RX=120.0, RY=200.0, RZ=20.0)
+    check("z_hop 10: the way back is sideways, then Z",
+          notes(restore) == ["back_to_print_xy", "back_to_print_z"], restore)
+    end, _ = render("_VRTX_DOCK_END", dock_state(z_hop=10, z=20.0, failed=1))
+    check("z_hop 10: after a failed check the slow lift to safe_z stays", notes(end) == ["up_to_safe_z"], end)
+    begin, _ = render("_VRTX_DOCK_BEGIN", dock_state(z_hop=10), DRY=1)
+    end, _ = render("_VRTX_DOCK_END", dock_state(z_hop=10), DRY=1)
+    check("z_hop 10: a dry run shows the hop at the start, nothing at the end",
+          notes(begin) == ["z_hop"] and notes(end) == [], (begin, end))
+
+    # the setting is only for z_mode absolute, and must be a number of 0 or more
+    for zm in ("keep", "lift"):
+        p = dock_state(z_hop=10, z_mode=zm)
+        try:
+            render("_VRTX_DOCK_VALIDATE", p, T=0)
+            ok = False
+        except Raise as e:
+            ok = "z_hop" in str(e)
+        check("z_hop 10 with z_mode %s is refused by the check" % zm, ok)
+        begin, _ = render("_VRTX_DOCK_BEGIN", p)
+        check("z_hop 10 with z_mode %s: the hop is not used" % zm, "z_hop" not in notes(begin), begin)
+    p = dock_state(z_hop=10)
+    try:
+        render("_VRTX_DOCK_VALIDATE", p, T=0)
+        check("z_hop 10 with z_mode absolute passes the check", True)
+    except Raise as e:
+        check("z_hop 10 with z_mode absolute passes the check", False, e)
+    p = dock_state(z_hop=-5)
+    try:
+        render("_VRTX_DOCK_VALIDATE", p, T=0)
+        ok = False
+    except Raise as e:
+        ok = "z_hop must be" in str(e)
+    check("a negative z_hop is refused by the check", ok)
 
     print()
     if FAILED:
