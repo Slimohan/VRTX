@@ -300,6 +300,7 @@ This needs `[pause_resume]` in `printer.cfg` and `variable_pause_on_error: True`
 | Command | What it does |
 |---|---|
 | `VRTX_DOCK_PICKUP T=n` / `VRTX_DOCK_DROPOFF T=n` | Used in the `[toolchanger]` hooks. `DRY=1` prints the plan. Moves only in `changing` state. |
+| `VRTX_DROP_TOOL` | Put the mounted tool back in its dock and leave the carriage empty (`UNSELECT_TOOL`). Refused during a print (`FORCE=1` overrides) and when not homed. The dock macros above refuse to move on their own, this is the command (or dashboard button) for it |
 | `VRTX_DOCK_TEACH T=n` | Take the current carriage position as the dock position, print the lines to paste |
 | `VRTX_DOCK_FILL FROM=a TO=b DX= [DY= DZ=]` | Calculate the docks of a row from one taught dock |
 | `VRTX_DOCK_SET T=n PARK_X= PARK_Y= PARK_Z= TAUGHT= APPROACH= PICKUP_IN= DROPOFF_IN= PICKUP_OUT= DROPOFF_OUT=` | Change a dock until restart |
