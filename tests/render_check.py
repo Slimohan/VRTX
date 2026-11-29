@@ -314,15 +314,24 @@ def main():
     check("z_hop 10: the sideways move is X and Y together without Z, the Z move has no X or Y",
           " X=" in first and " Y=" in first and " Z=" not in first and " X=" not in zmove and " Y=" not in zmove,
           (first, zmove))
-    p = dock_state(z_hop=10, z=300.0)
+    # a carriage at or above safe_z is already clear: no hop (the docks of the real machine: safe_z 300)
+    for z, sz in ((300.0, 300.0), (335.0, 300.0), (40.0, 40.0)):
+        p = dock_state(z_hop=10, z=z)
+        p["gcode_macro _VRTX_DOCK_SETTINGS"].safe_z = sz
+        begin, _ = render("_VRTX_DOCK_BEGIN", p)
+        check("z_hop 10 at Z %.0f with safe_z %.0f: no hop, the carriage is already clear" % (z, sz),
+              notes(begin) == [], begin)
+    p = dock_state(z_hop=10, z=295.0)
+    p["gcode_macro _VRTX_DOCK_SETTINGS"].safe_z = 300.0
     begin, _ = render("_VRTX_DOCK_BEGIN", p)
-    check("z_hop 10 at Z 300 (the docks): hops to 310", zvalue(begin[-1]) == 310.0, begin)
-    p = dock_state(z_hop=10, z=335.0)
+    check("z_hop 10 at Z 295 with safe_z 300: still hops (to 305)",
+          notes(begin) == ["z_hop"] and zvalue(begin[-1]) == 305.0, begin)
+    p = dock_state(z_hop=10, z=325.0)
+    p["gcode_macro _VRTX_DOCK_SETTINGS"].safe_z = 330.0
+    p["toolhead"].axis_maximum.z = 328.0
     begin, _ = render("_VRTX_DOCK_BEGIN", p)
-    check("z_hop 10 near the top (335, axis max 340): hop stops at the axis maximum", zvalue(begin[-1]) == 340.0, begin)
-    p = dock_state(z_hop=10, z=340.0)
-    begin, _ = render("_VRTX_DOCK_BEGIN", p)
-    check("z_hop 10 at the axis maximum: no hop move, no move beyond the limit", notes(begin) == [], begin)
+    check("z_hop 10 below a high safe_z: the hop stops at the axis maximum (328)",
+          notes(begin) == ["z_hop"] and zvalue(begin[-1]) == 328.0, begin)
     for z in (20.0, 300.0):
         p = dock_state(z_hop=10, z=z)
         end, _ = render("_VRTX_DOCK_END", p)
@@ -339,15 +348,15 @@ def main():
     check("z_hop 10: a dry run shows the hop at the start, nothing at the end",
           notes(begin) == ["z_hop"] and notes(end) == [], (begin, end))
 
-    # the setting is only for z_mode absolute, and must be a number of 0 or more
+    # keep and lift do not use the hop, and are not refused for a z_hop that stays in the file
     for zm in ("keep", "lift"):
         p = dock_state(z_hop=10, z_mode=zm)
         try:
             render("_VRTX_DOCK_VALIDATE", p, T=0)
-            ok = False
+            ok = True
         except Raise as e:
-            ok = "z_hop" in str(e)
-        check("z_hop 10 with z_mode %s is refused by the check" % zm, ok)
+            ok = False
+        check("z_hop 10 with z_mode %s: the check passes (the setting is just not used)" % zm, ok)
         begin, _ = render("_VRTX_DOCK_BEGIN", p)
         check("z_hop 10 with z_mode %s: the hop is not used" % zm, "z_hop" not in notes(begin), begin)
     p = dock_state(z_hop=10)
