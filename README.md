@@ -519,6 +519,10 @@ and slice again. Tool mapping belongs in the slicer: it also sets the temperatur
 purge for the tool it assigns, which a remap on the printer would miss. The check needs the filament set for the
 tools (see "Filament per tool").
 
+### Your own steps after a tool change
+
+`VRTX_USER_AFTER_T T=<new tool>` runs at the end of every T command that worked, once the changer is ready again, so the G-code offsets are the ones of the new tool. It is empty. Redefine it in your config after the VRTX include to add your own steps; it is not called after a failed change. (`after_change_gcode` of `[toolchanger]` runs earlier, during the change, and klipper-toolchanger then puts back the G-code offsets from before the change, so anything that sets an offset belongs here.) An add-on such as [VRTX-Beacon](https://github.com/Slimohan/VRTX-Beacon) uses it.
+
 ### Tool change log
 
 The `T0` ... `T9` commands time every tool change, including the wait for the temperature in standby mode, and

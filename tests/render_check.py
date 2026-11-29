@@ -20,6 +20,7 @@ import jinja2
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE = os.path.join(REPO, "vrtx.cfg")
 DOCK = os.path.join(REPO, "vrtx_dock.cfg")
+TOOLS_CORE = os.path.join(REPO, "vrtx_tools_core.cfg")
 
 
 class D(dict):
@@ -61,6 +62,7 @@ def load_macros(path):
 
 MACROS = load_macros(CORE)
 MACROS.update(load_macros(DOCK))
+MACROS.update(load_macros(TOOLS_CORE))
 
 
 class Raise(Exception):
@@ -372,6 +374,25 @@ def main():
     except Raise as e:
         ok = "z_hop must be" in str(e)
     check("a negative z_hop is refused by the check", ok)
+
+    # --- the hook after a tool change: VRTX_USER_AFTER_T ----------------------------------------
+    def t_done_state(failed=0, status="ready", tool=1):
+        pr = printer_state()
+        pr["toolchanger"].status = status
+        pr["toolchanger"].tool_number = tool
+        pr["gcode_macro _VRTX_DOCK_STATE"] = d(force_printing=0, failed=failed, in_t=1)
+        return pr
+
+    lines, _ = render("_VRTX_T_DONE", t_done_state(), T=1)
+    check("T done: the user hook runs after the change, once, with the new tool",
+          lines.count("VRTX_USER_AFTER_T T=1") == 1 and lines.index("VRTX_USER_AFTER_T T=1") > lines.index("_VRTX_LOG_END T=1"),
+          lines)
+    lines, _ = render("_VRTX_T_DONE", t_done_state(failed=1), T=1)
+    check("T done: no user hook after a failed change", "VRTX_USER_AFTER_T T=1" not in lines, lines)
+    lines, _ = render("_VRTX_T_DONE", t_done_state(status="error"), T=1)
+    check("T done: no user hook when the changer did not finish", not any(l.startswith("VRTX_USER_AFTER_T") for l in lines), lines)
+    lines, _ = render("VRTX_USER_AFTER_T", printer_state(), T=2)
+    check("the user hook is empty by default", lines == [], lines)
 
     print()
     if FAILED:
