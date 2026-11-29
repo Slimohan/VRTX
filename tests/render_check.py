@@ -394,7 +394,7 @@ def main():
     lines, _ = render("VRTX_USER_AFTER_T", printer_state(), T=2)
     check("the user hook is empty by default", lines == [], lines)
 
-    # --- VRTX_PUT_TOOL_BACK ----------------------------------------------------------------------
+    # --- VRTX_DROP_TOOL ----------------------------------------------------------------------
     def back_state(tool=2, status="ready", printing="standby", homed="xyz"):
         pr = printer_state()
         pr["toolchanger"].status = status
@@ -403,21 +403,21 @@ def main():
         pr["toolhead"].homed_axes = homed
         return pr
 
-    lines, echo = render("VRTX_PUT_TOOL_BACK", back_state())
+    lines, echo = render("VRTX_DROP_TOOL", back_state())
     check("put back: UNSELECT_TOOL for the mounted tool", lines == ["UNSELECT_TOOL"] and any("T2" in e for e in echo), (lines, echo))
-    lines, echo = render("VRTX_PUT_TOOL_BACK", back_state(tool=-1))
+    lines, echo = render("VRTX_DROP_TOOL", back_state(tool=-1))
     check("put back: an empty carriage does nothing", lines == [] and any("empty" in e for e in echo), (lines, echo))
     for st in ("printing", "paused"):
         try:
-            render("VRTX_PUT_TOOL_BACK", back_state(printing=st)); ok = False
+            render("VRTX_DROP_TOOL", back_state(printing=st)); ok = False
         except Raise:
             ok = True
         check("put back: refused while a print is %s" % st, ok)
-    lines, _ = render("VRTX_PUT_TOOL_BACK", back_state(printing="printing"), FORCE=1)
+    lines, _ = render("VRTX_DROP_TOOL", back_state(printing="printing"), FORCE=1)
     check("put back: FORCE=1 overrides the print check", lines == ["UNSELECT_TOOL"], lines)
     for label, kw in (("not homed", dict(homed="")), ("changer not ready", dict(status="changing"))):
         try:
-            render("VRTX_PUT_TOOL_BACK", back_state(**kw)); ok = False
+            render("VRTX_DROP_TOOL", back_state(**kw)); ok = False
         except Raise:
             ok = True
         check("put back: refused when %s" % label, ok)
