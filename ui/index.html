@@ -46,6 +46,19 @@
   #tab_align .pad { display:grid; grid-template-columns:repeat(3,56px); gap:6px; justify-content:center; margin:8px 0; }
   #tab_align .pad button { padding:12px 0; font-size:18px; }
   #tab_align ol { margin:0; padding-left:20px; color:var(--mute); font-size:13px; }
+  /* Webcam and Console panels (Tools tab) */
+  .live { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
+  @media (min-width:900px) { .live.both { grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; } }
+  #wc_view { background:#000; border-radius:8px; overflow:hidden; aspect-ratio:16/9; position:relative; }
+  #wc_view img { width:100%; height:100%; object-fit:contain; display:block; }
+  #wc_note { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:12px; color:#9aa0a6; font-size:13px; }
+  #wc_view.flipx img { transform:scaleX(-1); } #wc_view.flipy img { transform:scaleY(-1); } #wc_view.flipx.flipy img { transform:scale(-1,-1); }
+  #co_log { font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:var(--bg); border:1px solid var(--line); border-radius:8px;
+            height:340px; overflow:auto; padding:8px 10px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  #co_log div.cmd { color:var(--acc); } #co_log div.err { color:var(--bad); } #co_log div.warn { color:#ff9f43; }
+  #co_log time { color:var(--mute); margin-right:8px; font-variant-numeric:tabular-nums; }
+  #co_form { display:flex; gap:8px; margin-top:8px; } #co_form input { flex:1; min-width:0; width:auto; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  @media (max-width:599.98px) { #co_log { height:260px; } }
   /* Layout, three widths (mobile first). The tool cards fill the width; the other panels
      (calibration, offsets, tool change log) sit side by side under them.
        phone   < 600 px    one column, one card per row, bigger touch targets
@@ -202,6 +215,28 @@
     <div class="note" id="fc_hint"></div>
   </section>
   <div class="cards" id="cards"></div>
+  <div class="live both" id="live">
+  <section id="sec_cam">
+    <h2>Webcam</h2>
+    <div id="wc_view"><img id="wc_img" alt="webcam"><div id="wc_note">Looking for a webcam...</div></div>
+    <div class="row">
+      <label for="wc_sel" class="hidden" id="wc_sel_lab">Camera</label> <select id="wc_sel" class="hidden"></select>
+      <label><input type="checkbox" id="wc_flipx"> mirror</label>
+      <label><input type="checkbox" id="wc_flipy"> flip</label>
+      <button id="wc_full">Full screen</button>
+    </div>
+  </section>
+  <section id="sec_con">
+    <h2>Console</h2>
+    <div id="co_log" aria-live="off"></div>
+    <form id="co_form" autocomplete="off">
+      <input type="text" id="co_in" placeholder="G-code or macro, Enter to send" autocapitalize="characters" spellcheck="false" enterkeyhint="send">
+      <button class="primary" type="submit">Send</button>
+    </form>
+    <div class="row"><label><input type="checkbox" id="co_temps" checked> hide temperature reports</label>
+      <button id="co_clear" type="button">Clear view</button></div>
+  </section>
+  </div>
   <div class="panels">
   <section class="sec-cal">
     <h2>Calibration</h2>
@@ -414,6 +449,7 @@ function showTab(name, remember) {
   if (name === "align" && !cameraMode) name = "tools";
   $("tab_tools").classList.toggle("hidden", name !== "tools");
   $("tab_align").classList.toggle("hidden", name !== "align");
+  if (name === "tools") { if (typeof wcStart === "function" && wcCur) wcStart(); } else if (typeof wcStop === "function") wcStop();
   $("tab_b_tools").classList.toggle("sel", name === "tools");
   $("tab_b_align").classList.toggle("sel", name === "align");
   if (remember) store.set("vrtx_tab", name);
@@ -1026,6 +1062,104 @@ $("g_off").onclick = () => {
   gcode(hasVrtxTools ? "VRTX_TOOLS_OFF" : nums.map(n => "SET_TOOL_TEMPERATURE T=" + n + " TARGET=0").join("\n"), "All tool heaters off");
 };
 $("g_status").onclick = () => gcode(hasVrtxTools ? "VRTX_TOOLS_STATUS" : "VRTX_ECHO_OFFSETS", "Tool list");
+
+// ---------------------------------------------------------------- Webcam
+let wcList = [], wcCur = null, wcTimer = 0;
+function wcAbs(u) { try { return new URL(u, location.protocol + "//" + location.hostname).toString(); } catch (e) { return ""; } }
+function wcShow(msg) { $("wc_note").textContent = msg || ""; $("wc_note").classList.toggle("hidden", !msg); }
+function wcStop() { clearInterval(wcTimer); wcTimer = 0; $("wc_img").removeAttribute("src"); }
+// An MJPEG stream goes straight into the <img>. Other kinds (WebRTC, HLS) cannot, so the
+// snapshot address is reloaded every second when the webcam has one.
+function wcStart() {
+  wcStop();
+  const c = wcCur; if (!c || document.hidden) return;
+  const stream = wcAbs(c.stream_url || ""), snap = wcAbs(c.snapshot_url || "");
+  const mjpeg = /mjpeg/i.test(c.service || "") || /action=stream|\.mjpg|\.mjpeg|stream\.mjpg/i.test(stream);
+  $("wc_view").classList.toggle("flipx", !!c.flip_horizontal || $("wc_flipx").checked);
+  $("wc_view").classList.toggle("flipy", !!c.flip_vertical || $("wc_flipy").checked);
+  if (mjpeg && stream) { wcShow(""); $("wc_img").src = stream; return; }
+  if (snap) {
+    wcShow("");
+    const tick = () => { $("wc_img").src = snap + (snap.indexOf("?") < 0 ? "?" : "&") + "t=" + Date.now(); };
+    tick(); wcTimer = setInterval(tick, 1000); return;
+  }
+  wcShow("This webcam uses " + (c.service || "a stream type") + ", which this page cannot show, and it has no snapshot address. Use Mainsail or Fluidd for it.");
+}
+async function wcLoad() {
+  try {
+    const j = await api("/server/webcams/list");
+    wcList = ((j.result && j.result.webcams) || []).filter(w => w.enabled !== false);
+  } catch (e) { wcList = []; }
+  const sel = $("wc_sel"); sel.textContent = "";
+  wcList.forEach(w => { const o = document.createElement("option"); o.value = w.name; o.textContent = w.name; sel.appendChild(o); });
+  sel.classList.toggle("hidden", wcList.length < 2); $("wc_sel_lab").classList.toggle("hidden", wcList.length < 2);
+  const saved = store.get("vrtx_webcam", "");
+  wcCur = wcList.find(w => w.name === saved) || wcList.find(w => !/vrtx|vaoc|nozzle|under/i.test(w.name || "")) || wcList[0] || null;
+  if (wcCur) sel.value = wcCur.name;
+  if (!wcCur) { wcStop(); wcShow("No webcam found. Add one in Moonraker (Mainsail or Fluidd: Settings, Webcams)."); return; }
+  wcStart();
+}
+$("wc_sel").onchange = () => { wcCur = wcList.find(w => w.name === $("wc_sel").value) || wcCur; store.set("vrtx_webcam", wcCur.name); wcStart(); };
+$("wc_flipx").checked = store.get("vrtx_wc_flipx", "") === "1"; $("wc_flipy").checked = store.get("vrtx_wc_flipy", "") === "1";
+$("wc_flipx").onchange = () => { store.set("vrtx_wc_flipx", $("wc_flipx").checked ? "1" : ""); wcStart(); };
+$("wc_flipy").onchange = () => { store.set("vrtx_wc_flipy", $("wc_flipy").checked ? "1" : ""); wcStart(); };
+$("wc_full").onclick = () => { const v = $("wc_view"); (v.requestFullscreen || v.webkitRequestFullscreen || (() => {})).call(v); };
+// No stream while the tab is hidden or on the Alignment tab: a MJPEG stream keeps the printer host busy.
+document.addEventListener("visibilitychange", () => { if (document.hidden) wcStop(); else wcStart(); });
+
+// ---------------------------------------------------------------- Console
+let coLast = 0, coBusy = false, coHist = [], coPos = 0;
+try { coHist = JSON.parse(store.get("vrtx_hist", "[]")) || []; } catch (e) { coHist = []; }
+coPos = coHist.length;
+const TEMP_RE = /^(ok\s)?(T\d*:|B:|\/\/ ?T\d*:)|^ok\s+T:|^(ok\s)?[A-Za-z_ ]*\d+\.\d+\s*\/\s*\d+\.\d+/;
+function coAdd(m) {
+  const log = $("co_log");
+  if ($("co_temps").checked && m.type !== "command" && TEMP_RE.test(m.message || "")) return;
+  if ($("co_temps").checked && m.type === "command" && /^M105\b/i.test(m.message || "")) return;
+  const d = document.createElement("div");
+  const msg = String(m.message || "");
+  d.className = m.type === "command" ? "cmd" : /^!!|error/i.test(msg) ? "err" : /^\/\/|warning/i.test(msg) ? "warn" : "";
+  const tm = document.createElement("time");
+  tm.textContent = new Date((m.time || 0) * 1000).toLocaleTimeString([], { hour12: false });
+  d.appendChild(tm); d.appendChild(document.createTextNode(msg));
+  log.appendChild(d);
+}
+async function coPoll(first) {
+  if (coBusy || document.hidden) return;
+  coBusy = true;
+  try {
+    const j = await api("/server/gcode_store?count=" + (first ? 150 : 300));
+    const store_ = (j.result && j.result.gcode_store) || [];
+    const log = $("co_log");
+    const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+    const fresh = store_.filter(m => (m.time || 0) > coLast);
+    if (fresh.length) {
+      fresh.forEach(coAdd); coLast = Math.max(...fresh.map(m => m.time || 0));
+      while (log.childElementCount > 600) log.removeChild(log.firstChild);
+      if (atEnd || first) log.scrollTop = log.scrollHeight;
+    }
+  } catch (e) { /* the next poll tries again */ }
+  coBusy = false;
+}
+$("co_form").onsubmit = async ev => {
+  ev.preventDefault();
+  const inp = $("co_in"), s = inp.value.trim();
+  if (!s) return;
+  if (coHist[coHist.length - 1] !== s) { coHist.push(s); coHist = coHist.slice(-50); store.set("vrtx_hist", JSON.stringify(coHist)); }
+  coPos = coHist.length; inp.value = "";
+  try { await api("/printer/gcode/script?script=" + encodeURIComponent(s), { method: "POST", body: "{}" }); }
+  catch (e) { say(String(e.message || e), "err"); }
+  coPoll();
+};
+$("co_in").onkeydown = ev => {
+  if (ev.key === "ArrowUp" && coPos > 0) { coPos--; $("co_in").value = coHist[coPos] || ""; ev.preventDefault(); }
+  else if (ev.key === "ArrowDown") { coPos = Math.min(coPos + 1, coHist.length); $("co_in").value = coHist[coPos] || ""; ev.preventDefault(); }
+};
+$("co_clear").onclick = () => { $("co_log").textContent = ""; };
+$("co_temps").checked = store.get("vrtx_co_temps", "1") !== "0";
+$("co_temps").onchange = () => { store.set("vrtx_co_temps", $("co_temps").checked ? "1" : "0"); $("co_log").textContent = ""; coLast = 0; coPoll(true); };
+setInterval(coPoll, 2000);
+coPoll(true); wcLoad();
 
 showTab(store.get("vrtx_tab", "tools"));
 refresh(); setInterval(() => { if (!busy) refresh(); }, 3000);

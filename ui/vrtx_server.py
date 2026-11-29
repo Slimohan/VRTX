@@ -48,6 +48,7 @@ ALLOWED = (
     "/printer/objects/query",
     "/printer/info",
     "/server/webcams/list",
+    "/server/gcode_store",
     "/server/files/metadata",
     "/server/files/list",
 )
