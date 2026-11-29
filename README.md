@@ -696,6 +696,20 @@ filament still work. The console commands are not locked (`VRTX_AUTO_Z_OFFSET` i
 The page can move the printer and heat tools, and the server has no login, just like Mainsail itself. Use it only
 on a trusted network.
 
+### Webcam and console on the page
+
+Under the tool cards the page shows your webcam and a console, so you can watch a tool change and read what VRTX says
+without leaving the page.
+
+- **Webcam.** It uses the webcams of Moonraker (add them in Mainsail or Fluidd under Settings, Webcams). With more than
+  one, a list lets you choose; the choice is remembered in the browser, and a webcam whose name has `vrtx`, `nozzle`,
+  `vaoc` or `under` in it (the camera of the camera calibration) is not picked by default. MJPEG streams play directly;
+  other kinds only work if the webcam has a snapshot address, which is then reloaded every second. Mirror and flip are
+  remembered in the browser too. The stream stops while the browser tab is hidden or on the Alignment tab.
+- **Console.** It shows the G-code history of Klipper (every two seconds), and sends what you type, with the arrow keys
+  for the last 50 commands. Temperature reports are hidden unless you untick the box. It is the same as the console of
+  Mainsail: it works while printing, so be careful.
+
 ### What the installer sets up
 
 - **The service** `vrtx` runs the page server (`ui/vrtx_server.py`) as your user. It listens only on the
