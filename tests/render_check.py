@@ -422,6 +422,74 @@ def main():
             ok = True
         check("put back: refused when %s" % label, ok)
 
+    # --- VRTX_LOAD_FILAMENT / VRTX_UNLOAD_FILAMENT ----------------------------------------------
+    def fil_state(tool=2, status="ready", printing="standby", homed="xyz", ftemp=None, can_extrude=True):
+        pr = back_state(tool=tool, status=status, printing=printing, homed=homed)
+        pr["gcode_macro _VRTX_TOOLS_SETTINGS"] = d(
+            load_temp=210.0, load_length=40.0, load_speed=5.0, purge_length=50.0, purge_speed=3.0,
+            unload_push=10.0, unload_length=60.0, unload_speed=10.0)
+        pr["toolhead"].extruder = "extruder"
+        pr["extruder"] = d(can_extrude=can_extrude)
+        if ftemp is not None:
+            pr["save_variables"] = d(variables={"t2_filament": {"temp": ftemp}})
+        return pr
+
+    lines, _ = render("VRTX_LOAD_FILAMENT", fil_state(), T=2)
+    check("load: mount, heat and wait at load_temp, move, finish",
+          lines[0] == "_VRTX_FILAMENT_MOUNT T=2" and lines[1] == "VRTX_SET_TEMP T=2 TARGET=210.0 WAIT=1"
+          and lines[2].startswith("_VRTX_FILAMENT_MOVE T=2 PUSH=40.0 SPEED=5.0 PUSH2=50.0 SPEED2=3.0")
+          and lines[3].startswith("_VRTX_FILAMENT_FINISH T=2 HOT=0 DROP=0 WHAT=load"), lines)
+    lines, _ = render("VRTX_LOAD_FILAMENT", fil_state(ftemp=245.0), T=2)
+    check("load: the filament temperature of the tool wins over load_temp", "TARGET=245.0" in lines[1], lines)
+    lines, _ = render("VRTX_LOAD_FILAMENT", fil_state(ftemp=245.0), T=2, TEMP=190)
+    check("load: TEMP= wins over everything", "TARGET=190.0" in lines[1], lines)
+    for label, kw, extra in (("a print is running", dict(printing="printing"), {}),
+                             ("the changer is busy", dict(status="changing"), {}),
+                             ("TEMP is too low", {}, dict(TEMP=100)),
+                             ("no tool given and none mounted", dict(tool=-1), {}),
+                             ("another tool is needed and not homed", dict(homed="", tool=1), {})):
+        try:
+            render("VRTX_LOAD_FILAMENT", fil_state(**kw), **(dict(T=2) if "no tool" not in label else {}), **extra); ok = False
+        except Raise:
+            ok = True
+        check("load: refused when %s" % label, ok)
+    lines, _ = render("VRTX_LOAD_FILAMENT", fil_state(tool=2, homed=""), T=2)
+    check("load: the tool is already mounted, homing is not needed", lines != [], lines)
+
+    lines, _ = render("VRTX_UNLOAD_FILAMENT", fil_state(), T=2)
+    check("unload: push, pull, put the tool back by default",
+          lines[2].startswith("_VRTX_FILAMENT_MOVE T=2 PUSH=10.0 SPEED=3.0 PULL=60.0 SPEED2=10.0")
+          and "DROP=1" in lines[3] and "WHAT=unload" in lines[3], lines)
+    lines, _ = render("VRTX_UNLOAD_FILAMENT", fil_state(printing="paused"), T=2) if False else (None, None)
+    try:
+        render("VRTX_UNLOAD_FILAMENT", fil_state(printing="paused"), T=2); ok = False
+    except Raise:
+        ok = True
+    check("unload: refused while a print is paused", ok)
+
+    def moves(**kw):
+        pr = fil_state(**kw.pop("st", {}))
+        lines, _ = render("_VRTX_FILAMENT_MOVE", pr, T=2, **kw)
+        return [l for l in lines if l.startswith("G1")], lines
+    g, lines = moves(PUSH=40, SPEED=5, PUSH2=50, SPEED2=3)
+    check("moves: 40 mm in one step at F300, 50 mm in two steps of 25 at F180",
+          g == ["G1 E40.000 F300", "G1 E25.000 F180", "G1 E25.000 F180"] and "M83" in lines and "M400" in lines, lines)
+    g, _ = moves(PULL=60, SPEED2=10)
+    check("moves: 60 mm back in two steps of 30 at F600", g == ["G1 E-30.000 F600", "G1 E-30.000 F600"], g)
+    check("moves: the largest step is at most 40 mm", all(float(x.split()[1][1:].lstrip("-")) <= 40 for x in moves(PUSH=170, SPEED=5)[0]))
+    try:
+        moves(PUSH=10, SPEED=5, st=dict(can_extrude=False)); ok = False
+    except Raise:
+        ok = True
+    check("moves: a cold nozzle stops before anything moves", ok)
+    _, lines = moves(PUSH=10, SPEED=5)
+    check("moves: a pending retract is forgotten", any("t2_retracted VALUE=0.0" in l for l in lines), lines)
+
+    lines, _ = render("_VRTX_FILAMENT_FINISH", fil_state(), T=2, HOT=0, DROP=1, WHAT="unload")
+    check("finish: heater off, tool back", lines[0] == "VRTX_SET_TEMP T=2 TARGET=0" and "VRTX_DROP_TOOL" in lines, lines)
+    lines, _ = render("_VRTX_FILAMENT_FINISH", fil_state(), T=2, HOT=1, DROP=0, WHAT="load")
+    check("finish: HOT=1 keeps the heater on", not any("TARGET=0" in l for l in lines), lines)
+
     print()
     if FAILED:
         print("%d check(s) failed" % len(FAILED))

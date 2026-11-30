@@ -301,6 +301,8 @@ This needs `[pause_resume]` in `printer.cfg` and `variable_pause_on_error: True`
 |---|---|
 | `VRTX_DOCK_PICKUP T=n` / `VRTX_DOCK_DROPOFF T=n` | Used in the `[toolchanger]` hooks. `DRY=1` prints the plan. Moves only in `changing` state. |
 | `VRTX_DROP_TOOL` | Put the mounted tool back in its dock and leave the carriage empty (`UNSELECT_TOOL`). Refused during a print (`FORCE=1` overrides) and when not homed. The dock macros above refuse to move on their own, this is the command (or dashboard button) for it |
+| `VRTX_LOAD_FILAMENT T=n` | Push the filament into the hotend by hand while it sits in its dock, then run this: mounts the tool, heats it (`TEMP=`, else the tool's filament temperature from `VRTX_SET_FILAMENT`, else `load_temp`), feeds `load_length` mm and purges `purge_length` mm (`LENGTH=` `PURGE=`), heater off. `HOT=1` keeps it hot, `DROP=1` puts the tool back. Refused during a print |
+| `VRTX_UNLOAD_FILAMENT T=n` | Mounts and heats the tool, pushes `unload_push` mm to soften the tip, pulls `unload_length` mm back, heater off, puts the tool back (`DROP=0` keeps it mounted). Then pull the filament out by hand. Refused during a print |
 | `VRTX_DOCK_TEACH T=n` | Take the current carriage position as the dock position, print the lines to paste |
 | `VRTX_DOCK_FILL FROM=a TO=b DX= [DY= DZ=]` | Calculate the docks of a row from one taught dock |
 | `VRTX_DOCK_SET T=n PARK_X= PARK_Y= PARK_Z= TAUGHT= APPROACH= PICKUP_IN= DROPOFF_IN= PICKUP_OUT= DROPOFF_OUT=` | Change a dock until restart |
