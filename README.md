@@ -471,17 +471,20 @@ temperature button on the card.
 ### Filament sync with OrcaSlicer
 
 VRTX copies the filament of every tool into Moonraker's database (namespace `lane_data`, one entry `T0` ... `T9`
-per tool, the format AFC and Happy Hare use). OrcaSlicer reads it for Moonraker printers: press **Synchronize
-filaments** in the filament list of the prepare tab, and Orca fills its filament slots with the colour and material
-of every tool, so you do not pick them by hand.
+per tool, the format AFC and Happy Hare use). OrcaSlicer reads it for Moonraker printers: click **Synchronize
+filament list from AMS** in the filament header of the sidebar (Orca uses the AMS wording for every printer; choose
+**Overwriting**), and Orca fills its filament slots with the colour and material of every tool, so you do not pick
+them by hand.
 
-- **Set up once in Orca:** connect the printer (the printer's address with Moonraker's port, for example
-  `192.168.1.50:7125`). A recent OrcaSlicer is needed; older versions have no filament sync for Moonraker printers.
+- **Set up once in Orca:** in the printer's settings set **Printer Agent** to **Moonraker** and enter the host
+  (the printer's address with Moonraker's port, for example `192.168.1.50:7125`, and the API key if you use one). The
+  sync button only shows for a printer that is set up this way. A recent OrcaSlicer is needed (2.5.0 or later);
+  older versions have no filament sync for Moonraker printers.
 - **What Orca gets:** colour, material, the print temperature and the name you gave the filament. Orca chooses a
   matching generic profile for the material (for example Generic PLA); if you use your own tuned profile, pick it once
   after the sync.
 - **When it updates:** the VRTX page service checks every 5 seconds, so a change on the page or with
-  `VRTX_SET_FILAMENT` is there a moment later; then press sync in Orca again. Orca only reads, it never writes back.
+  `VRTX_SET_FILAMENT` is there a moment later; then sync in Orca again. Orca only reads, it never writes back.
 - **Tools without a filament** get an entry with an empty material, which Orca shows as an empty slot, so the number
   of slots always matches the tools and the slots after it keep their place. Only the entries `T0` ... `T9` are VRTX's; other `lane_data` entries
   (from an MMU, for instance) are not touched. If you also edit filament slots in Mainsail, VRTX's values win for
