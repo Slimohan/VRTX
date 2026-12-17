@@ -196,6 +196,10 @@ def make_handler(moonraker):
             if self.path in ("/", "/index.html"):
                 with open(os.path.join(HERE, "index.html"), "rb") as f:
                     return self._send(200, f.read(), "text/html; charset=utf-8")
+            if self.path.split("?")[0] == "/mainsail.js":
+                # opens the page inside Mainsail (nginx-mainsail.conf)
+                with open(os.path.join(HERE, "mainsail.js"), "rb") as f:
+                    return self._send(200, f.read(), "text/javascript; charset=utf-8")
             return self._send(404, b'{"error":"not found"}')
 
         def do_POST(self):
