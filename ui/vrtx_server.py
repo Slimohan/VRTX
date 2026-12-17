@@ -27,6 +27,9 @@
 # not while printing), so the console (VRTX_TOOLS_STATUS) and the macros have
 # them too. variable_spoolman: False in _VRTX_TOOLS_SETTINGS switches it off.
 #
+# Page settings: GET and POST /settings, the cards the page hides and their order, kept in Moonraker's
+# database (namespace vrtx).
+#
 # Part of VRTX (github.com/Slimohan/VRTX), GPL-3.0.
 
 import argparse
@@ -136,6 +139,36 @@ def spool_info(moonraker, sid):
     return info
 
 
+# ---------------------------------------------------------------- page settings
+# Which cards the page hides, and their order: {"hide": ["cam", "con"], "order": ["tools", ...]}
+# (empty = the usual order). In Moonraker's database, namespace
+# vrtx, so they are the same in every browser and are part of a Moonraker backup.
+PAGE_NS, PAGE_KEY = "vrtx", "page"
+PAGE_CARDS = ("bar", "check", "tools", "cam", "con", "cal", "off", "log")
+
+
+def page_settings(value):
+    """Only what the page knows, whatever came in."""
+    def cards(key):
+        v = value.get(key) if isinstance(value, dict) else None
+        out = []
+        for c in v if isinstance(v, list) else []:
+            if c in PAGE_CARDS and c not in out:
+                out.append(c)
+        return out
+    return {"hide": [c for c in cards("hide") if c != "tools"], "order": cards("order")}
+
+
+def load_page_settings(moonraker):
+    try:
+        r = _call(moonraker, "GET", "/server/database/item?namespace=%s&key=%s" % (PAGE_NS, PAGE_KEY), timeout=5)
+        return page_settings(r["result"]["value"])
+    except urllib.error.HTTPError as e:
+        if e.code == 404:   # nothing saved yet
+            return {}
+        raise
+
+
 def make_handler(moonraker):
     class Handler(http.server.BaseHTTPRequestHandler):
         server_version = "vrtx-ui"
@@ -183,6 +216,21 @@ def make_handler(moonraker):
             out = {str(i): spool_info(moonraker, i) for i in ids[:10]}
             return self._send(200, json.dumps(out).encode())
 
+        def _save_settings(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= 4096:
+                return self._send(400, b'{"error":"bad settings"}')
+            try:
+                value = page_settings(json.loads(self.rfile.read(length)))
+            except ValueError:
+                return self._send(400, b'{"error":"bad settings"}')
+            try:
+                _call(moonraker, "POST", "/server/database/item",
+                      {"namespace": PAGE_NS, "key": PAGE_KEY, "value": value}, timeout=5)
+            except Exception:
+                return self._send(502, b'{"error":"Moonraker does not answer"}')
+            return self._send(200, json.dumps(value).encode())
+
         def do_GET(self):
             if self.path.startswith("/moonraker/"):
                 return self._proxy("GET")
@@ -193,6 +241,11 @@ def make_handler(moonraker):
                 # the page then uses the plain spool id field
                 lst = spool_list(moonraker)
                 return self._send(200, json.dumps(lst or []).encode())
+            if self.path == "/settings":
+                try:
+                    return self._send(200, json.dumps(load_page_settings(moonraker)).encode())
+                except Exception:
+                    return self._send(502, b'{"error":"Moonraker does not answer"}')
             if self.path in ("/", "/index.html"):
                 with open(os.path.join(HERE, "index.html"), "rb") as f:
                     return self._send(200, f.read(), "text/html; charset=utf-8")
@@ -205,6 +258,8 @@ def make_handler(moonraker):
         def do_POST(self):
             if self.path.startswith("/moonraker/"):
                 return self._proxy("POST")
+            if self.path == "/settings":
+                return self._save_settings()
             return self._send(404, b'{"error":"not found"}')
 
     return Handler

@@ -6,7 +6,7 @@
 <title>VRTX</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22512%22%20height%3D%22512%22%20viewBox%3D%220%200%20512%20512%22%20role%3D%22img%22%20aria-label%3D%22VRTX%22%3E%3Crect%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22%23101317%22%2F%3E%3Cg%20transform%3D%22translate%2876%2076%29%20scale%283.6%29%22%3E%3Cg%20stroke-width%3D%229%22%20stroke-linecap%3D%22round%22%3E%3Cline%20x1%3D%2250%22%20y1%3D%2228%22%20x2%3D%2250%22%20y2%3D%228%22%20stroke%3D%22%23E5484D%22%2F%3E%3Cline%20x1%3D%2265.6%22%20y1%3D%2234.4%22%20x2%3D%2279.7%22%20y2%3D%2220.3%22%20stroke%3D%22%23F76B15%22%2F%3E%3Cline%20x1%3D%2272%22%20y1%3D%2250%22%20x2%3D%2292%22%20y2%3D%2250%22%20stroke%3D%22%23FFC53D%22%2F%3E%3Cline%20x1%3D%2265.6%22%20y1%3D%2265.6%22%20x2%3D%2279.7%22%20y2%3D%2279.7%22%20stroke%3D%22%2346A758%22%2F%3E%3Cline%20x1%3D%2250%22%20y1%3D%2272%22%20x2%3D%2250%22%20y2%3D%2292%22%20stroke%3D%22%2312A594%22%2F%3E%3Cline%20x1%3D%2234.4%22%20y1%3D%2265.6%22%20x2%3D%2220.3%22%20y2%3D%2279.7%22%20stroke%3D%22%233E63DD%22%2F%3E%3Cline%20x1%3D%2228%22%20y1%3D%2250%22%20x2%3D%228%22%20y2%3D%2250%22%20stroke%3D%22%238E4EC6%22%2F%3E%3Cline%20x1%3D%2234.4%22%20y1%3D%2234.4%22%20x2%3D%2220.3%22%20y2%3D%2220.3%22%20stroke%3D%22%23D6409F%22%2F%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2210%22%20fill%3D%22%23F3F2EE%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <style>
-  :root { --page-max:1100px; --bg:#14171a; --fg:#e8eaed; --mute:#9aa0a6; --card:#1f2428; --line:#3a4046; --acc:#4da3ff; --ok:#3ecf6e; --bad:#ff5d5d; }
+  :root { --page-max:1100px; --bg:#14171a; --fg:#e8eaed; --mute:#9aa0a6; --card:#1f2428; --line:#3a4046; --acc:#4da3ff; --acc-fg:#04121f; --ok:#3ecf6e; --bad:#ff5d5d; }
   html { scrollbar-color:var(--line) var(--bg); }
   @media (prefers-color-scheme: light) { :root { --bg:#f4f5f7; --fg:#1b1f23; --mute:#5b636b; --card:#fff; --line:#d0d5da; } }
   * { box-sizing:border-box; }
@@ -15,7 +15,7 @@
   h1 { font-size:18px; margin:0 0 4px; } h2 { font-size:14px; margin:0 0 10px; color:var(--mute); text-transform:uppercase; letter-spacing:.04em; }
   button { font:inherit; color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 12px; cursor:pointer; }
   button:hover { border-color:var(--acc); } button:disabled { opacity:.45; cursor:default; }
-  button.primary { background:var(--acc); border-color:var(--acc); color:#04121f; font-weight:600; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:var(--acc-fg); font-weight:600; }
   button.warn { border-color:var(--bad); }
   .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
   label { color:var(--mute); font-size:13px; }
@@ -32,8 +32,14 @@
   nav.tabs a.back { color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:20px; padding:6px 14px; text-decoration:none; }
   nav.tabs a.back:hover { border-color:var(--acc); }
   nav.tabs button.tab { border-radius:20px; }
-  nav.tabs button.tab.sel { background:var(--acc); border-color:var(--acc); color:#04121f; font-weight:600; }
-  .hidden { display:none !important; }
+  nav.tabs button.tab.sel { background:var(--acc); border-color:var(--acc); color:var(--acc-fg); font-weight:600; }
+  #set_b { border-radius:20px; padding:5px 9px; line-height:0; } #set_b svg { width:18px; height:18px; fill:currentColor; }
+  .setrow { display:flex; align-items:center; border-radius:6px; }
+  .setrow label { flex:1; display:flex; gap:10px; align-items:center; padding:8px 0; color:var(--fg); font-size:15px; cursor:pointer; }
+  .setrow.drag { background:color-mix(in srgb, var(--acc) 22%, transparent); }
+  .setrow button.grip { flex:none; padding:6px 10px; min-height:0; line-height:0; border-color:transparent; background:transparent; box-shadow:none; color:var(--mute); cursor:grab; touch-action:none; }
+  .setrow.drag button.grip { cursor:grabbing; } .grip svg { width:20px; height:20px; fill:currentColor; }
+  .hidden, .off { display:none !important; }
   /* Alignment tab (camera calibration) */
   #tab_align { max-width:var(--page-max); margin:0 auto; padding:16px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
   @media (min-width:860px) { #tab_align { grid-template-columns:1.3fr 1fr; align-items:start; } }
@@ -165,7 +171,8 @@
   @media (max-width:599.98px) {
     #tab_tools { padding:10px; gap:12px; }
     nav.tabs { padding:10px 10px 0; }
-    nav.tabs #status { flex-basis:100%; margin-left:0 !important; }
+    nav.tabs #status { flex-basis:100%; margin-left:0 !important; order:1; }
+    #set_b { margin-left:auto; }
     .cards { grid-template-columns:minmax(0,1fr); }
     .panels { gap:12px; }
     button { padding:10px 14px; min-height:40px; }
@@ -187,6 +194,26 @@
     .card .temp { font-size:24px; }
     .panels { gap:20px; grid-template-columns:repeat(auto-fit,minmax(380px,1fr)); }
   }
+  /* Inside Mainsail: its colours, font, panels and buttons. The --ms values are read from
+     Mainsail itself, see wearTheme(). */
+  .ms, .ms body { background:transparent; }
+  .ms body { font:14px/1.43 var(--ms-font); }
+  .ms section, .ms .card { border:0; border-radius:var(--ms-radius); box-shadow:var(--ms-shadow); }
+  .ms .card.mounted { box-shadow:0 0 0 1px var(--ok), var(--ms-shadow); }
+  .ms section > h2:first-child, .ms .card > h3 { margin:-14px -14px 14px; padding:0 16px; min-height:48px; display:flex; align-items:center;
+            background:var(--ms-bar); color:var(--fg); border-radius:var(--ms-radius) var(--ms-radius) 0 0; border-bottom:var(--ms-bar-line); font-size:20px; font-weight:400; letter-spacing:0; text-transform:none; }
+  .ms .card { padding:14px; } .ms .card > h3 { margin-bottom:4px; min-height:40px; font-size:18px; }
+  .ms h2 { font-weight:500; }
+  .ms button:not(.spcard) { border-color:transparent; border-radius:var(--ms-btn-radius); background:var(--ms-btn); box-shadow:var(--ms-btn-shadow);
+            font-weight:500; letter-spacing:var(--ms-btn-spacing); text-transform:var(--ms-btn-case); font-size:12px; }
+  .ms button:not(.spcard):hover:enabled { filter:brightness(1.15); }
+  .ms button.primary, .ms nav.tabs button.tab.sel { background:var(--acc); color:var(--acc-fg); }
+  .ms button.warn { color:var(--bad); }
+  .ms .setrow button.grip { background:transparent; box-shadow:none; }
+  .ms nav.tabs button.tab, .ms #set_b { border-radius:20px; }
+  .ms select, .ms input { border-radius:var(--ms-radius); border-color:var(--ms-field); }
+  .ms dialog { border:0; border-radius:var(--ms-radius); background:linear-gradient(var(--card),var(--card)), var(--bg); }
+  .ms #co_log, .ms #co_form input { font-family:"Roboto Mono",ui-monospace,monospace; }
 </style>
 </head>
 <body>
@@ -196,6 +223,7 @@
   <button class="tab sel hidden" id="tab_b_tools">Tools</button>
   <button class="tab hidden" id="tab_b_align">Alignment</button>
   <span id="status" style="margin-left:auto">Connecting...</span>
+  <button id="set_b" type="button" title="Page settings" aria-label="Page settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M10 2h4l.5 2.6 1.7.7 2.2-1.5 2.8 2.8-1.5 2.2.7 1.7L23 11v3l-2.6.5-.7 1.7 1.5 2.2-2.8 2.8-2.2-1.5-1.7.7L14 23h-4l-.5-2.6-1.7-.7-2.2 1.5-2.8-2.8 1.5-2.2-.7-1.7L1 14v-3l2.6-.5.7-1.7-1.5-2.2 2.8-2.8 2.2 1.5 1.7-.7zM12 8.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></button>
 </nav>
 
 <div id="tab_tools">
@@ -216,7 +244,7 @@
     <div class="note" id="fc_hint"></div>
   </section>
   <div class="cards" id="cards"></div>
-  <div class="live both" id="live">
+  <div class="live both">
   <section id="sec_cam">
     <h2>Webcam</h2>
     <div id="wc_view"><img id="wc_img" alt="webcam"><div id="wc_note">Looking for a webcam...</div></div>
@@ -262,9 +290,10 @@
   </section>
   <section class="hidden" id="logbox">
     <h2>Tool changes</h2>
-    <div class="note" id="log_sum"></div>
-    <table id="log_table"></table>
-    <div class="bar" style="margin-top:8px"><button id="b_logreset">Clear the log</button></div>
+    <table id="st_table"></table>
+    <div class="note" id="log_sum" style="margin-top:6px"></div>
+    <details id="log_box" open style="margin-top:8px"><summary class="note" style="cursor:pointer">Last changes</summary><table id="log_table"></table></details>
+    <div class="bar" style="margin-top:8px"><button id="b_logreset">Clear the list</button> <button id="b_statreset" class="warn">Reset statistics</button></div>
   </section>
   </div>
 </div>
@@ -309,6 +338,13 @@
     <ol><li>Start, centre T0, save (this is the camera reference).</li><li>Pick each other tool, centre it, save.</li><li>End. Then measure Z with the Z switch (Tools tab, Z only).</li></ol>
   </section>
 </div>
+
+<dialog id="setdlg">
+  <b>Show on this page</b>
+  <div id="set_list" style="margin:10px 0"></div>
+  <div class="note">Drag a row to change the order. Saved on the printer, for every browser. A hidden webcam or console also stops loading.</div>
+  <div class="bar" style="margin-top:14px"><button type="button" class="primary" id="set_close">Close</button> <button type="button" id="set_reset">Default order</button></div>
+</dialog>
 
 <dialog id="sdlg" class="wide">
   <div class="sphead">
@@ -412,6 +448,172 @@ function offsetText(ts, v, n, a) {
   return [Number(val).toFixed(3) + (differs || notSaved ? "*" : ""),
           differs ? "active; saved " + Number(saved).toFixed(3) : notSaved ? "active (from the config), not saved by VRTX yet" : ""];
 }
+
+// ---------------------------------------------------------------- Mainsail's theme
+// Inside Mainsail (ui/mainsail.js, same address) the page takes its look from Mainsail: colours,
+// font, panels and buttons, as the browser has them now, so every theme, light and dark, and a
+// custom.css count. It follows a change at once. Opened alone the page keeps its own look.
+let ms = null;
+try { if (window.parent !== window && window.parent.document.querySelector(".v-application")) ms = window.parent.document; } catch (e) { /* another site */ }
+function wearTheme() {
+  const app = ms.querySelector(".v-application"), main = ms.querySelector(".v-main") || app;
+  const of = e => ms.defaultView.getComputedStyle(e);
+  const dark = !app.classList.contains("theme--light"), th = dark ? "theme--dark" : "theme--light";
+  // a panel with a title bar and a button, as Mainsail draws them, only to read their styles
+  const box = ms.createElement("div");
+  box.className = "v-card v-sheet panel " + th;
+  box.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
+  box.innerHTML = '<header class="panel-toolbar v-sheet v-toolbar v-toolbar--dense v-toolbar--flat ' + th + '"></header>' +
+                  '<button type="button" class="v-btn v-btn--has-bg v-btn--is-elevated v-size--small ' + th + '"></button><hr class="v-divider ' + th + '">';
+  main.appendChild(box);
+  const c = of(box), bar = of(box.children[0]), b = of(box.children[1]), a = of(app), ink = dark ? "255,255,255," : "0,0,0,";
+  const v = { "--bg": a.backgroundColor, "--fg": c.color, "--card": c.backgroundColor, "--line": of(box.children[2]).borderTopColor,
+    "--mute": "rgba(" + ink + (dark ? ".7)" : ".6)"), "--ms-field": "rgba(" + ink + (dark ? ".24)" : ".38)"),
+    "--acc": a.getPropertyValue("--color-primary").trim() || "#2196f3", "--acc-fg": a.getPropertyValue("--v-btn-text-primary").trim() || "#fff",
+    "--ok": dark ? "#4caf50" : "#2e7d32", "--bad": dark ? "#ff5252" : "#d32f2f",
+    "--ms-font": a.fontFamily, "--ms-radius": c.borderTopLeftRadius, "--ms-shadow": c.boxShadow, "--ms-bar": bar.backgroundColor, "--ms-bar-line": dark ? "0" : "1px solid #a8a8a8",
+    "--ms-btn": b.backgroundColor, "--ms-btn-radius": b.borderTopLeftRadius, "--ms-btn-shadow": b.boxShadow,
+    "--ms-btn-spacing": b.letterSpacing, "--ms-btn-case": b.textTransform };
+  for (const k in v) document.documentElement.style.setProperty(k, v[k]);
+  box.remove();
+  document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  document.documentElement.classList.add("ms");
+}
+if (ms) {
+  try {
+    wearTheme();
+    // Mainsail's own font files, for this document too
+    const faces = [];
+    for (const s of ms.styleSheets) {
+      let rules = []; try { rules = s.cssRules; } catch (e) { continue; }
+      for (const r of rules) if (r.type === 5 && /Roboto/.test(r.cssText))
+        faces.push(r.cssText.replace(/url\("?([^")]+)"?\)/g, (m, u) => 'url("' + new URL(u, s.href || ms.baseURI) + '")'));
+    }
+    const st = document.createElement("style"); st.textContent = faces.join("\n"); document.head.appendChild(st);
+    let due = 0;
+    const again = () => { clearTimeout(due); due = setTimeout(wearTheme, 60); };
+    const watch = new MutationObserver(again);
+    watch.observe(ms.querySelector(".v-application"), { attributes: true, attributeFilter: ["class", "style"] });
+    watch.observe(ms.head, { childList: true });            // the style sheet of another theme
+    ms.addEventListener("load", again, true);               // ... has arrived
+    window.addEventListener("pagehide", () => { watch.disconnect(); ms.removeEventListener("load", again, true); });
+  } catch (e) { document.documentElement.classList.remove("ms"); document.documentElement.removeAttribute("style"); }
+}
+
+// ---------------------------------------------------------------- page settings: which cards are shown, and their order
+// Kept by the page server in Moonraker's database, so every browser shows the same. This browser
+// keeps a copy, for the first moment and for when the server cannot answer.
+// id, name, element, and where it goes: a row of its own, or next to its neighbours (live: two
+// wide ones, panel: up to three).
+const CARDS = [["bar", "Heaters off, tool list and bed", ".sec-bar", ""], ["check", "Filament check", "#fcheck", ""], ["tools", "Tools", "#cards", ""],
+               ["cam", "Webcam", "#sec_cam", "live"], ["con", "Console", "#sec_con", "live"], ["cal", "Calibration", ".sec-cal", "panel"],
+               ["off", "Offsets", ".sec-off", "panel"], ["log", "Tool changes", "#logbox", "panel"]];
+const CARD = {}; CARDS.forEach(([id, label, sel, kind]) => { CARD[id] = { label, kind, el: document.querySelector(sel) }; });
+const DEFAULT_ORDER = CARDS.map(c => c[0]);
+// Every card once: a card the saved order does not know comes after the one it follows normally.
+function fullOrder(list) {
+  const o = Array.isArray(list) ? list.filter((x, i) => CARD[x] && list.indexOf(x) === i) : [];
+  if (!o.length) return DEFAULT_ORDER.slice();
+  DEFAULT_ORDER.forEach((x, i) => { if (!o.includes(x)) o.splice(i ? o.indexOf(DEFAULT_ORDER[i - 1]) + 1 : 0, 0, x); });
+  return o;
+}
+const knownHide = list => Array.isArray(list) ? list.filter(x => CARD[x] && x !== "tools") : [];
+let hidden = [], order = DEFAULT_ORDER.slice(), layout = "";
+try { hidden = knownHide(JSON.parse(store.get("vrtx_hide", "[]"))); order = fullOrder(JSON.parse(store.get("vrtx_order", "[]"))); } catch (e) { /* the defaults */ }
+const shown = id => !hidden.includes(id);
+function applyCards() {
+  store.set("vrtx_hide", JSON.stringify(hidden)); store.set("vrtx_order", JSON.stringify(order));
+  DEFAULT_ORDER.forEach(id => CARD[id].el.classList.toggle("off", !shown(id)));
+  // Rows of the page: [class, ids]. Neighbours of the same kind share one. A card that would be
+  // alone in a row next to one of the other kind goes in with it.
+  const rows = []; let run = [];
+  const flush = () => {
+    const kinds = [];
+    run.forEach(id => { const l = kinds[kinds.length - 1]; if (l && CARD[l[0]].kind === CARD[id].kind) l.push(id); else kinds.push([id]); });
+    if (kinds.length > 1 && kinds.some(k => k.length === 1)) rows.push(["panels", run]);
+    else kinds.forEach(k => rows.push([CARD[k[0]].kind === "live" ? (k.length > 1 ? "live both" : "live") : "panels", k]));
+    run = [];
+  };
+  order.filter(shown).forEach(id => { if (CARD[id].kind) run.push(id); else { flush(); rows.push(["", [id]]); } });
+  flush();
+  const key = JSON.stringify(rows);
+  if (key === layout) return;
+  layout = key;
+  const tab = $("tab_tools"), old = [...tab.children];
+  const gone = document.createElement("div"); gone.className = "off";          // the hidden cards stay in the page
+  hidden.forEach(id => gone.appendChild(CARD[id].el));
+  rows.forEach(([cls, ids]) => {
+    if (!cls) { tab.appendChild(CARD[ids[0]].el); return; }
+    const box = document.createElement("div"); box.className = cls;
+    ids.forEach(id => box.appendChild(CARD[id].el)); tab.appendChild(box);
+  });
+  tab.appendChild(gone);
+  old.forEach(e => { if (!e.childElementCount && !Object.values(CARD).some(c => c.el === e)) e.remove(); });
+}
+function setCards(hide, ord) {
+  const was = hidden; hidden = hide; order = ord; applyCards();
+  if (was.includes("cam") !== hidden.includes("cam")) { if (shown("cam")) wcLoad(); else wcStop(); }
+  if (was.includes("con") && shown("con")) coPoll(true);
+  drawSettings();
+}
+async function loadSettings() {
+  try {
+    const r = await fetch("settings", { cache: "no-store" });
+    const j = r.ok ? await r.json() : {};
+    if (Array.isArray(j.hide)) setCards(knownHide(j.hide), fullOrder(j.order));
+  } catch (e) { /* the copy of this browser stays */ }
+}
+async function saveCards(hide, ord) {
+  setCards(hide, ord);
+  try {
+    const r = await fetch("settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hide: hidden, order }) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+  } catch (e) { say("Saved only in this browser, the printer did not take it: " + e.message, "err"); }
+}
+// The list in the dialog: a check box to show a card, a handle to drag it (mouse or finger) or
+// to move it with the arrow keys.
+const listOrder = () => [...$("set_list").children].map(r => r.dataset.card);
+function drawSettings() {
+  const list = $("set_list");
+  if (listOrder().join() !== order.join()) order.forEach(id => list.appendChild($("set_" + id).closest(".setrow")));
+  DEFAULT_ORDER.forEach(id => { $("set_" + id).checked = shown(id); });
+  $("set_reset").disabled = order.join() === DEFAULT_ORDER.join();
+}
+DEFAULT_ORDER.forEach(id => {
+  const r = document.createElement("div"), l = document.createElement("label"), b = document.createElement("input"), h = document.createElement("button");
+  r.className = "setrow"; r.dataset.card = id;
+  b.type = "checkbox"; b.id = "set_" + id;
+  if (id === "tools") { b.disabled = true; l.title = "Always shown"; }
+  b.onchange = () => saveCards(b.checked ? hidden.filter(x => x !== id) : hidden.concat(id), order);
+  h.type = "button"; h.className = "grip"; h.title = "Drag to move"; h.setAttribute("aria-label", "Move " + CARD[id].label + ", with the arrow keys");
+  h.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v2H4zM4 11h16v2H4zM4 15h16v2H4z"/></svg>';
+  const list = $("set_list");
+  h.onkeydown = ev => {
+    const up = ev.key === "ArrowUp", to = up ? r.previousElementSibling : ev.key === "ArrowDown" ? r.nextElementSibling : null;
+    if (!to) return;
+    ev.preventDefault();
+    if (up) r.after(to); else r.before(to);      // the neighbour moves, so the handle keeps the focus
+    saveCards(hidden, listOrder());
+  };
+  h.onpointerdown = ev => {
+    if (ev.button) return;
+    ev.preventDefault(); h.focus(); h.setPointerCapture(ev.pointerId); r.classList.add("drag");
+    // The neighbours move past the dragged row: it stays in the document, so the finger keeps it.
+    h.onpointermove = e => {
+      for (let n; (n = r.nextElementSibling) && e.clientY > n.getBoundingClientRect().top + n.offsetHeight / 2;) r.before(n);
+      for (let n; (n = r.previousElementSibling) && e.clientY < n.getBoundingClientRect().top + n.offsetHeight / 2;) r.after(n);
+    };
+    h.onlostpointercapture = () => {
+      h.onpointermove = h.onlostpointercapture = null; r.classList.remove("drag");
+      if (listOrder().join() !== order.join()) saveCards(hidden, listOrder());
+    };
+  };
+  l.append(b, CARD[id].label); r.append(l, h); list.appendChild(r);
+});
+applyCards(); drawSettings();
+$("set_b").onclick = () => $("setdlg").showModal();
+$("set_close").onclick = () => $("setdlg").close();
+$("set_reset").onclick = () => saveCards(hidden, DEFAULT_ORDER.slice());
 
 // ---------------------------------------------------------------- state
 let toolNames = [];        // e.g. ["tool T0", ...], learned from the toolchanger
@@ -910,34 +1112,66 @@ async function refresh() {
       t.appendChild(r);
     });
     $("off_note").classList.toggle("hidden", !marked);
-    showLog(o["gcode_macro _VRTX_LOG"]);
+    showLog(o["gcode_macro _VRTX_LOG"], v.vrtx_stats || {}, nums, ps);
     filamentCheck(ps.filename || "", ps.state, nums);
     if (!busy && $("status").textContent === "Connecting...") say("Ready.", "ok");
   } catch (e) { if (!busy) say("Cannot reach Klipper: " + e.message, "err"); }
 }
 
-// ---------------------------------------------------------------- tool change log
-function showLog(lg) {
+// ---------------------------------------------------------------- tool changes: statistics and the last ones
+let logKey = "";
+const secs = (s, n) => n > 0 ? (s / n).toFixed(1) + " s" : "-";
+function row(tag, cells) {
+  const r = document.createElement("tr");
+  cells.forEach(x => { const e = document.createElement(tag); if (x instanceof Node) e.appendChild(x); else e.textContent = x; r.appendChild(e); });
+  return r;
+}
+function showLog(lg, stats, nums, ps) {
   $("logbox").classList.toggle("hidden", !lg);
   if (!lg) return;
-  const good = lg.changes - lg.failures;
-  $("log_sum").textContent = lg.changes ? lg.changes + " tool changes since Klipper started, " + lg.failures + " failed" +
-    (good > 0 ? ", " + (lg.total_s / good).toFixed(1) + " s on average" : "") + "." : "No tool changes with T0 ... T9 since Klipper started.";
+  // drawn only when something changed, so a button is not replaced under the finger
+  const key = JSON.stringify([lg, stats, nums, ps.filename, printing]);
+  if (key === logKey) return;
+  logKey = key;
+  const st = $("st_table"); st.textContent = "";
+  const head = row("th", ["Tool", "Changes", "Average", "Failed", ""]); st.appendChild(head);
+  const all = { n: 0, s: 0, f: 0 };
+  const tools = nums.concat(Object.keys(stats).filter(k => /^t\d$/.test(k)).map(k => Number(k[1])).filter(n => !nums.includes(n)));
+  tools.forEach(n => {
+    const r = stats["t" + n] || {}, fp = r.fp || 0, fd = r.fd || 0;
+    all.n += r.n || 0; all.s += r.s || 0; all.f += fp + fd;
+    const x = btn("\u00d7", () => { if (confirm("Start the statistics of T" + n + " again from zero?")) gcode("VRTX_TOOL_STATS RESET=1 T=" + n, "T" + n + " statistics"); });
+    x.title = "Reset T" + n; x.style.padding = "0 8px"; x.style.minHeight = "0";
+    const tr = row("td", ["T" + n, String(r.n || 0), secs(r.s, r.n), String(fp + fd), stats["t" + n] ? x : ""]);
+    const f = tr.children[3];
+    if (fp + fd) { f.className = "bad"; f.textContent += " (" + [fp && fp + " picking up", fd && fd + " putting back"].filter(Boolean).join(", ") + ")"; }
+    st.appendChild(tr);
+  });
+  const sum = row("td", ["All", String(all.n), secs(all.s, all.n), all.f + (all.f ? " (" + (100 * all.f / (all.n + all.f)).toFixed(1) + " %)" : ""), ""]);
+  sum.style.fontWeight = "600"; st.appendChild(sum);
+  const j = lg.job && lg.job.file !== undefined ? lg.job : null;
+  const same = j && printing && j.file === String(ps.filename || "").replace(/["'\\;#]/g, "");
+  const since = /^\d{4}-\d\d-\d\d$/.test(stats.since || "") ? "Since " + new Date(stats.since + "T12:00").toLocaleDateString() + ". " : "";
+  $("log_sum").textContent = since + (j && (same || !printing) ? (same ? "This print: " : "Last print: ") + j.n + " changes, " + secs(j.s, j.n) + " on average, " + j.f + " failed." : "");
   const t = $("log_table"); t.textContent = "";
   const entries = (lg.entries || []).slice(-10).reverse();
   if (lg.pending && lg.pending.to !== undefined) entries.unshift({ from: lg.pending.from, to: lg.pending.to, s: -1, run: true });
+  $("log_box").classList.toggle("hidden", !entries.length); $("b_logreset").classList.toggle("hidden", !(lg.entries || []).length);
   if (!entries.length) return;
-  const h = document.createElement("tr"); ["Change", "Time", "Result"].forEach(x => { const e = document.createElement("th"); e.textContent = x; h.appendChild(e); }); t.appendChild(h);
+  t.appendChild(row("th", ["Change", "Time", "Result"]));
   entries.forEach(e => {
-    const r = document.createElement("tr");
-    r.appendChild(td((e.from >= 0 ? "T" + e.from : "none") + " \u2192 T" + e.to));
-    r.appendChild(td(e.s >= 0 ? e.s.toFixed(1) + " s" : "-"));
-    const res = td(e.run ? "running, or stopped with an error" : (e.ok ? "ok" : "failed"));
-    res.className = e.run ? "note" : (e.ok ? "good" : "bad");
-    r.appendChild(res); t.appendChild(r);
+    const r = row("td", [(e.from >= 0 ? "T" + e.from : "none") + " \u2192 T" + e.to, e.s >= 0 ? e.s.toFixed(1) + " s" : "-",
+                         e.run ? "running, or stopped with an error" : (e.ok ? "ok" : "failed")]);
+    r.lastChild.className = e.run ? "note" : (e.ok ? "good" : "bad");
+    t.appendChild(r);
   });
 }
-$("b_logreset").onclick = () => gcode("VRTX_TOOL_LOG RESET=1", "Clear the log");
+$("b_logreset").onclick = () => gcode("VRTX_TOOL_LOG RESET=1", "Clear the list");
+$("b_statreset").onclick = () => {
+  if (!confirm("Start the tool change statistics of all tools again from zero?")) return;
+  const d = new Date(), two = n => String(n).padStart(2, "0");   // Klipper does not know the date
+  gcode("VRTX_TOOL_STATS RESET=1 SINCE=" + d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()), "Reset statistics");
+};
 
 // ---------------------------------------------------------------- filament check
 // Compares the filament the sliced file expects (Moonraker's metadata) with
@@ -1073,7 +1307,7 @@ function wcStop() { clearInterval(wcTimer); wcTimer = 0; $("wc_img").removeAttri
 // snapshot address is reloaded every second when the webcam has one.
 function wcStart() {
   wcStop();
-  const c = wcCur; if (!c || document.hidden) return;
+  const c = wcCur; if (!c || document.hidden || !shown("cam")) return;
   const stream = wcAbs(c.stream_url || ""), snap = wcAbs(c.snapshot_url || "");
   const mjpeg = /mjpeg/i.test(c.service || "") || /action=stream|\.mjpg|\.mjpeg|stream\.mjpg/i.test(stream);
   $("wc_view").classList.toggle("flipx", !!c.flip_horizontal || $("wc_flipx").checked);
@@ -1126,7 +1360,7 @@ function coAdd(m) {
   log.appendChild(d);
 }
 async function coPoll(first) {
-  if (coBusy || document.hidden) return;
+  if (coBusy || document.hidden || !shown("con")) return;
   coBusy = true;
   try {
     const j = await api("/server/gcode_store?count=" + (first ? 150 : 300));
@@ -1160,7 +1394,8 @@ $("co_clear").onclick = () => { $("co_log").textContent = ""; };
 $("co_temps").checked = store.get("vrtx_co_temps", "1") !== "0";
 $("co_temps").onchange = () => { store.set("vrtx_co_temps", $("co_temps").checked ? "1" : "0"); $("co_log").textContent = ""; coLast = 0; coPoll(true); };
 setInterval(coPoll, 2000);
-coPoll(true); wcLoad();
+coPoll(true); if (shown("cam")) wcLoad();
+loadSettings();
 
 showTab(store.get("vrtx_tab", "tools"));
 refresh(); setInterval(() => { if (!busy) refresh(); }, 3000);
