@@ -61,7 +61,19 @@ fi
 for site in $sites; do
     if [ -f "$site" ] && grep -qF "$snippet" "$site"; then
         sudo cp "$site" "$site.vrtx-uninstall-$stamp"
+        had_embed=0
+        grep -qF "$embed" "$site" && had_embed=1
         sudo sed -i -e "\|$snippet|d" -e "\|$embed|d" "$site"
+        # another printer's page is still in this site: its own file takes over "inside Mainsail"
+        other=$(sed -n 's|^[[:space:]]*include \(.*\);  # VRTX page (.*|\1|p' "$site" | head -n 1)
+        case "$other" in
+            */ui/nginx-vrtx.conf) other="${other%nginx-vrtx.conf}nginx-mainsail.conf" ;;
+            /etc/nginx/vrtx/*.conf) other="${other%.conf}-mainsail.conf" ;;
+            *) other="" ;;
+        esac
+        if [ $had_embed -eq 1 ] && [ -n "$other" ] && [ -f "$other" ]; then
+            sudo sed -i "0,/server[[:space:]]*{/s||&\n    include $other;  # VRTX inside Mainsail|" "$site"
+        fi
         if sudo nginx -t >/dev/null 2>&1; then
             sudo systemctl reload nginx
             echo "nginx: /$name/ removed from $site (backup: $site.vrtx-uninstall-$stamp)"

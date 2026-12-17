@@ -727,8 +727,8 @@ without leaving the page.
   printer (IP address, host name, VPN). If your site file has another name, run
   `NGINX_SITE=/etc/nginx/sites-available/<name> ./install.sh`.
 - **The page inside Mainsail.** A second `include` line, for `ui/nginx-mainsail.conf`, only in the site of Mainsail, checked
-  and backed up the same way (`<site>.vrtx-embed-backup`). With several printers on one site, one line serves them all; if
-  you uninstall the printer that added it, run `./install.sh` again for one of the others.
+  and backed up the same way (`<site>.vrtx-embed-backup`). With several printers on one site, one line serves them all;
+  uninstalling one of them leaves it in place for the others.
 - **The sidebar entry.** Mainsail reads extra sidebar entries from `.theme/navi.json` in the config folder. The
   installer adds the VRTX entry from `examples/mainsail/navi.json` to that file, keeping any entries you already
   have. It opens the page inside Mainsail.
@@ -790,8 +790,11 @@ real switches) the configuration loads, `VRTX_CHECK` is clean and the `DRY=1` pl
 Pi (which showed the service name bug that is fixed now). Its real dock moves have not been run yet.
 
 The page inside Mainsail was tested with the files of Mainsail v2.19.0 in a headless Chrome against a fake Moonraker: opening
-and closing it, reload, Back, the collapsed sidebar, phone width, and a browser that already had Mainsail's service worker. The
-replacements of `ui/nginx-mainsail.conf` were made by a test server there, not by a real nginx.
+and closing it, reload, Back, the collapsed sidebar, phone width, and a browser that already had Mainsail's service worker. It also
+runs on a five tool printer (Mainsail v2.19.0, nginx 1.26, over HTTPS through a reverse proxy). The web part of `install.sh` and
+`uninstall.sh` was run with a real nginx on copies of a printer's files, with `sudo` and `systemctl` replaced by stand-ins: a new
+install, a second run, an update from the version before, `EMBED=0`, an nginx that refuses the new line, Mainsail next to Fluidd,
+and two printers on one Mainsail; after `uninstall.sh` the nginx sites were as before.
 
 The camera method and the installer questions were tested like the rest: in batch mode on Klipper v0.14.0, Klipper v0.13 and Kalico, with the real klipper-toolchanger. The alignment session (`VRTX_START`, `VRTX_MOVE` with its limits, `VRTX_SET_TOOL` for the reference tool and the others, `VRTX_LOAD_TOOL`, `VRTX_END`) was run with both offset methods, `VRTX_CALIBRATE` and `VRTX_CALIBRATE_Z` were checked for their refusals and, with a stand-in switch, for the Z offsets next to saved X and Y offsets, and `VRTX_CHECK` for both methods. `config/build_config.py` was run for both methods and one to eight tools, and every result loaded and passed `VRTX_CHECK` with exactly as many T commands as tools. The installer's two questions were answered through a terminal session (wrong answers included), and the `.new` file, an existing `vrtx.cfg` and a scripted install were tried. The Alignment tab was opened in a headless browser against a fake Moonraker. Not tried: a real camera, a real webcam stream, the LED ring, the click-to-centre scale, and the installer on a real Pi.
 
