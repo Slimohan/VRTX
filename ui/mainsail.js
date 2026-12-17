@@ -19,7 +19,8 @@
   let view = null;      // the section over Mainsail's main area, while open
   let name = "";        // vrtx or vrtx-<NAME>
   let muted = [];       // sidebar entries that lost their highlight to ours
-  let observer = null;
+  let observer = null;  // the size of the main area
+  let theme = null;     // Mainsail's theme
 
   // "vrtx" for a link to /vrtx/ on this address, else ""
   function nameOf(link) {
@@ -45,6 +46,20 @@
     view.style.height = Math.max(0, window.innerHeight - top - px("paddingBottom")) + "px";
   }
 
+  // Behind the page: Mainsail's background, its picture too. The page itself is transparent and
+  // takes the rest of the theme from Mainsail (wearTheme in index.html).
+  function dress() {
+    const app = document.querySelector(".v-application"), main = document.querySelector(".v-main");
+    if (!view || !app || !main) return;
+    const back = getComputedStyle(main);
+    view.style.background = getComputedStyle(app).backgroundColor;
+    for (const key of ["backgroundImage", "backgroundSize", "backgroundPosition", "backgroundRepeat", "backgroundAttachment"]) {
+      view.style[key] = back[key];
+    }
+    // an iframe is only transparent with the same colour scheme as its page
+    view.firstChild.style.colorScheme = app.classList.contains("theme--light") ? "light" : "dark";
+  }
+
   function highlight() {
     if (!view) return;
     for (const cls of [ACTIVE, CURRENT]) {
@@ -63,14 +78,12 @@
     if (!main) { location.assign("/" + which + "/"); return; }
     drop();
     name = which;
-    const dark = !document.querySelector(".v-application.theme--light");
     view = document.createElement("section");
     view.id = "vrtx-view";
-    view.style.cssText = "position:fixed;z-index:4;overflow:hidden;background:" + (dark ? "#14171a" : "#f4f5f7");
+    view.style.cssText = "position:fixed;z-index:4;overflow:hidden";
     const frame = document.createElement("iframe");
     frame.title = "VRTX";
-    // the page follows prefers-color-scheme, which browsers take from here for an iframe
-    frame.style.cssText = "display:block;width:100%;height:100%;border:0;color-scheme:" + (dark ? "dark" : "light");
+    frame.style.cssText = "display:block;width:100%;height:100%;border:0";
     frame.src = "/" + which + "/";
     view.appendChild(frame);
     document.body.appendChild(view);
@@ -78,7 +91,12 @@
     observer = new ResizeObserver(place);
     observer.observe(main);
     window.addEventListener("resize", place);
+    theme = new MutationObserver(dress);
+    for (const sel of [".v-application", ".v-main"]) {
+      theme.observe(document.querySelector(sel), { attributes: true, attributeFilter: ["class", "style"] });
+    }
     place();
+    dress();
     highlight();
     // #vrtx in the address: a reload comes back here and Back closes the page
     if (location.hash !== "#" + which) {
@@ -90,6 +108,7 @@
   function drop() {
     if (!view) return;
     observer.disconnect();
+    theme.disconnect();
     window.removeEventListener("resize", place);
     view.remove();
     view = null;

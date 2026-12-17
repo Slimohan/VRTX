@@ -55,7 +55,7 @@ def load_macros(path):
             for line in m.group(1).split("\n"):
                 if line.strip().startswith("#"):
                     continue  # configparser drops comment lines
-                lines.append(line)
+                lines.append(line.split("#")[0])  # Klipper cuts a line at the hash sign, also inside quotes
         macros[name.strip()] = "\n".join(lines)
     return macros
 
@@ -381,6 +381,7 @@ def main():
         pr["toolchanger"].status = status
         pr["toolchanger"].tool_number = tool
         pr["gcode_macro _VRTX_DOCK_STATE"] = d(force_printing=0, failed=failed, in_t=1)
+        pr["gcode_macro _VRTX_TOOLS_STATE"] = d(change_paused=0, change_z=20.0, direct=0)
         return pr
 
     lines, _ = render("_VRTX_T_DONE", t_done_state(), T=1)
@@ -489,6 +490,126 @@ def main():
     check("finish: heater off, tool back", lines[0] == "VRTX_SET_TEMP T=2 TARGET=0" and "VRTX_DROP_TOOL" in lines, lines)
     lines, _ = render("_VRTX_FILAMENT_FINISH", fil_state(), T=2, HOT=1, DROP=0, WHAT="load")
     check("finish: HOT=1 keeps the heater on", not any("TARGET=0" in l for l in lines), lines)
+
+    # --- tool change log and statistics ---------------------------------------------------------
+    import ast
+
+    def apply(pr, lines):
+        """Runs SET_GCODE_VARIABLE, SAVE_VARIABLE and the nested _VRTX_LOG_ macros like Klipper does."""
+        for line in lines:
+            m = re.match(r'SET_GCODE_VARIABLE MACRO=(\S+) VARIABLE=(\S+) VALUE="?(.*?)"?$', line)
+            if m:
+                pr["gcode_macro " + m.group(1)][m.group(2)] = ast.literal_eval(m.group(3))
+                continue
+            m = re.match(r'SAVE_VARIABLE VARIABLE=(\S+) VALUE="?(.*?)"?$', line)
+            if m:
+                pr["save_variables"].variables[m.group(1)] = ast.literal_eval(m.group(2))
+                continue
+            if line.startswith("_VRTX_LOG_"):
+                name, *args = line.split()
+                run(pr, name, **dict(a.split("=", 1) for a in args))
+
+    def run(pr, macro, **params):
+        lines, _ = render(macro, pr, **params)
+        apply(pr, lines)
+        return lines
+
+    def log_state(**ps):
+        pr = printer_state()
+        pr["gcode_macro _VRTX_LOG"] = d(entries=[], pending={}, job={})
+        pr["toolhead"].estimated_print_time = 100.0
+        pr["print_stats"] = D(dict(dict(state="printing", filename="a;b's.gcode", print_duration=50.0), **ps))
+        return pr
+
+    def change(pr, frm, to, sec):
+        run(pr, "_VRTX_LOG_BEGIN", T=to, FROM=frm)
+        pr["toolhead"].estimated_print_time += sec
+        pr["toolchanger"].tool_number = to
+        run(pr, "_VRTX_LOG_END", T=to)
+
+    def stats_of(pr):
+        return pr["save_variables"].variables.get("vrtx_stats", {})
+
+    p = log_state()
+    change(p, 0, 1, 10.0)
+    change(p, 1, 2, 12.0)
+    change(p, 2, 1, 14.0)
+    s = stats_of(p)
+    check("stats: changes and seconds are kept per tool", s["t1"] == {"n": 2, "s": 24.0, "fp": 0, "fd": 0}
+          and s["t2"]["n"] == 1 and "t0" not in s, s)
+    lg = p["gcode_macro _VRTX_LOG"]
+    check("stats: the print is counted too", (lg.job["n"], lg.job["s"], lg.job["f"]) == (3, 36.0, 0), lg.job)
+    run(p, "_VRTX_LOG_BEGIN", T=2, FROM=1)
+    run(p, "_VRTX_LOG_FAIL", T=1, DROP=1)
+    run(p, "_VRTX_LOG_FAIL")
+    s = stats_of(p)
+    check("stats: a failure while putting T1 back is T1's, and is counted once",
+          s["t1"]["fd"] == 1 and s["t2"] == {"n": 1, "s": 12.0, "fp": 0, "fd": 0} and lg.job["f"] == 1, s)
+    run(p, "_VRTX_LOG_BEGIN", T=2, FROM=1)
+    run(p, "_VRTX_LOG_BEGIN", T=2, FROM=1)
+    check("stats: a change left over by an error is counted at the next one", stats_of(p)["t2"]["fp"] == 1, stats_of(p))
+    run(p, "_VRTX_LOG_FAIL")
+    p["print_stats"].print_duration = 5.0
+    change(p, 1, 0, 8.0)
+    check("stats: the same file from the start again is a new print",
+          (lg.job["n"], lg.job["f"]) == (1, 0) and stats_of(p)["t2"]["fp"] == 2, lg.job)
+    p["print_stats"].state = "standby"
+    change(p, 0, 1, 8.0)
+    check("stats: a change outside a print is not added to the print", lg.job["n"] == 1 and stats_of(p)["t1"]["n"] == 3, lg.job)
+    check("stats: the list keeps the last 20", len([change(p, 0, 1, 1.0) for _ in range(25)]) == 25 and len(lg.entries) == 20)
+    lines = run(p, "VRTX_TOOL_STATS")
+    check("stats: one line per tool, the total and the print", sum("changes" in l for l in lines) == 5, lines)
+    run(p, "VRTX_TOOL_STATS", RESET=1, T=1)
+    check("stats: RESET=1 T=1 clears only T1", "t1" not in stats_of(p) and "t2" in stats_of(p), stats_of(p))
+    run(p, "VRTX_TOOL_LOG", RESET=1)
+    check("stats: clearing the list keeps the statistics", lg.entries == [] and "t2" in stats_of(p))
+    run(p, "VRTX_TOOL_STATS", RESET=1, SINCE="2026-12-17")
+    check("stats: RESET=1 clears everything and keeps the date", stats_of(p) == {"since": "2026-12-17"} and lg.job == {}, stats_of(p))
+    check("stats: an empty table prints", run(p, "VRTX_TOOL_STATS") != [])
+
+    # --- reading the switches: no wait when they are right -------------------------------------
+    def looks(when, dock, head, settle=300):
+        pr = printer_state()
+        pr["gcode_macro _VRTX_DOCK_SETTINGS"] = d(switch_settle=settle)
+        if dock: pr["gcode_button vrtx_dock_t1"] = d(state=dock)
+        if head: pr["gcode_button vrtx_head"] = d(state=head)
+        calls, _ = render("_VRTX_DOCK_SETTLE", pr, T=1, WHEN=when)
+        out = []
+        for c in calls:
+            out += render("_VRTX_DOCK_LOOK", pr, **dict(a.split("=") for a in c.split()[1:]))[0]
+        return out
+    check("switches: right after a pickup, nothing waits", looks("after_pickup", "RELEASED", "PRESSED") == [])
+    check("switches: right after a drop-off, nothing waits", looks("after_dropoff", "PRESSED", "RELEASED") == [])
+    check("switches: no switches, nothing waits", looks("after_pickup", None, None) == [])
+    check("switches: a wrong one waits switch_settle in all, and M400 follows every G4",
+          looks("after_pickup", "PRESSED", "PRESSED") == ["G4 P60", "M400"] * 5, looks("after_pickup", "PRESSED", "PRESSED"))
+    check("switches: during the pickup only the carriage switch counts", looks("during_pickup", "PRESSED", "PRESSED") == [])
+    check("switches: switch_settle 0 never waits", looks("after_pickup", "PRESSED", "RELEASED", 0) == [])
+
+    # --- VRTX_RESUME: straight to the new place --------------------------------------------------
+    def resume_state(direct=1, setting=True, z=200.0):
+        pr = printer_state()
+        pr["pause_resume"] = d(is_paused=True)
+        pr["gcode_macro _VRTX_TOOLS_SETTINGS"] = d(resume_direct=setting)
+        pr["gcode_macro _VRTX_TOOLS_STATE"] = d(change_paused=0, change_z=120.0, direct=direct)
+        pr["toolhead"].position.z = z
+        return pr
+    lines, _ = render("_VRTX_RESUME_FINISH", resume_state(), T=1, RESUME=1)
+    check("resume_direct: after the prime, before RESUME",
+          lines.index("VRTX_PRIME T=1 AUTO=1 FORCE=1") < lines.index("_VRTX_RESUME_HERE") < lines.index("RESUME"), lines)
+    for label, st in (("the setting is off", resume_state(setting=False)), ("the pause was not from the change", resume_state(direct=0))):
+        lines, _ = render("_VRTX_RESUME_FINISH", st, T=1, RESUME=1)
+        check("resume_direct: not when " + label, "_VRTX_RESUME_HERE" not in lines and "RESUME" in lines, lines)
+    lines, _ = render("_VRTX_RESUME_HERE", resume_state(z=200.0))
+    check("resume_direct: high enough, no move", lines == ["RESTORE_GCODE_STATE NAME=PAUSE_STATE MOVE=0", "SAVE_GCODE_STATE NAME=PAUSE_STATE"], lines)
+    lines, _ = render("_VRTX_RESUME_HERE", resume_state(z=30.0))
+    check("resume_direct: too low (at a brush), up to 5 mm above the print first", lines[:2] == ["G90", "G1 Z125.0 F1200.0"], lines)
+    p = t_done_state(failed=1)
+    lines, _ = render("_VRTX_T_DONE", p, T=1)
+    check("resume_direct: a failed change allows it", any("direct VALUE=1" in l for l in lines), lines)
+    p["gcode_macro _VRTX_TOOLS_STATE"].change_paused = 1
+    lines, _ = render("_VRTX_T_DONE", p, T=1)
+    check("resume_direct: not when the print was paused already (M600, by hand)", not any("direct VALUE" in l for l in lines), lines)
 
     print()
     if FAILED:

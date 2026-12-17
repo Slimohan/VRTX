@@ -413,7 +413,8 @@ ten. `VRTX_CHECK` lists T commands that have no tool. A configuration that keeps
 | `VRTX_REQUIRE_TOOL [T=]` | For `PRINT_START`: an error unless the tool is mounted and the changer is fine. |
 | `VRTX_RESUME_GUARD` | First line of your own `RESUME` macro: refuses while a failed change is not repaired. |
 | `VRTX_PRIMED_RESET` | Start of `PRINT_START`: every tool gets its first prime again (`first_prime`). |
-| `VRTX_TOOL_LOG [RESET=1]` | The last tool changes with their time and result. |
+| `VRTX_TOOL_LOG [RESET=1]` | The last tool changes with their time and result. `RESET=1` clears the list. |
+| `VRTX_TOOL_STATS [RESET=1] [T=]` | Changes, average time and failures of every tool, kept across restarts. `RESET=1` starts again from zero, with `T=` for one tool. |
 
 `_VRTX_TOOLS_SETTINGS` has the settings `standby_mode`, `standby_temp`, `wait_on_select` and `presets`. With `standby_mode: 'off'`
 (default) a tool change does not touch any heater, which is right when the slicer sends its own standby
@@ -526,14 +527,24 @@ tools (see "Filament per tool").
 
 `VRTX_USER_AFTER_T T=<new tool>` runs at the end of every T command that worked, once the changer is ready again, so the G-code offsets are the ones of the new tool. It is empty. Redefine it in your config after the VRTX include to add your own steps; it is not called after a failed change. (`after_change_gcode` of `[toolchanger]` runs earlier, during the change, and klipper-toolchanger then puts back the G-code offsets from before the change, so anything that sets an offset belongs here.) An add-on such as [VRTX-Beacon](https://github.com/Slimohan/VRTX-Beacon) uses it.
 
-### Tool change log
+### Tool change log and statistics
 
 The `T0` ... `T9` commands time every tool change, including the wait for the temperature in standby mode, and
 check it: afterwards the tool must be the mounted one and, if you have a carriage switch, the switch
-must see a tool. A change that stopped with an error is counted as failed at the next change. `VRTX_TOOL_LOG`
-prints the last 20 changes, the page shows the last 10 with the number of changes, failures and the average time. The
-log lives in memory and starts empty after a Klipper restart. Changes made with `SELECT_TOOL` directly (the
-calibration does that) are not logged.
+must see a tool.
+
+- **Statistics** (`VRTX_TOOL_STATS`, and the Tool changes card of the page): per tool the changes that worked, their
+  average time, and the failures, split into picking the tool up and putting it back. A failure counts for the tool it
+  happened with: T1 that does not let go counts for T1, not for the tool that was to come. They are kept in
+  `[save_variables]` (`vrtx_stats`), so a restart or an update does not lose them, until you reset them:
+  `VRTX_TOOL_STATS RESET=1`, or `RESET=1 T=2` for one tool, for example after you rebuilt it. The page has a button for
+  both, and notes the date. The changes of the current or last print are counted too, in memory.
+- **Last changes** (`VRTX_TOOL_LOG`): the last 20 with their time, the page shows 10. In memory, empty after a Klipper
+  restart.
+
+Failures found by a check count at once. A change that stopped with another error is counted at the next change or by
+`VRTX_RESUME`; if you restart Klipper before that, it is not counted. Changes made with `SELECT_TOOL` directly (the
+calibration does that) are not counted.
 
 ## Docking
 
@@ -674,7 +685,7 @@ One card per tool, up to ten: mounted or docked, current and target temperature 
 state (off, heating, ready, cooling), a field and buttons to set the temperature, put the tool on standby or
 switch it off, the temperature buttons, a fan slider, the saved offsets, and Mount, Dock and Calibrate. Each card
 also shows the loaded filament and has a **Filament** button to change it. The bar on top has All heaters off
-and the tool list. Below the calibration and offsets come the tool change log and, during a print, the filament
+and the tool list. Below the calibration and offsets come the tool change statistics and, during a print, the filament
 check. The Calibration section has Calibrate all tools, X and Y only, Z only, an optional temperature,
 the Nudge state, the set-up check and the saved offsets. With the camera method there is a second tab,
 **Alignment**: the camera picture with a crosshair, Start / End, the tool buttons, the arrow pad (also the arrow
@@ -689,6 +700,14 @@ shows it alone. No file of Mainsail is changed: nginx adds one script tag (`ui/m
 the way out, so Mainsail updates as usual. The idea comes from
 [MedusaHC Mainsail](https://github.com/Irbis3D/MedusaHC-Mainsail). To switch it off, delete the line with
 `# VRTX inside Mainsail` from the nginx site and run `sudo systemctl reload nginx`; `EMBED=0 ./install.sh` does not add it.
+
+**The look.** Inside Mainsail the page takes its colours, font, panels, buttons and background from Mainsail as it is at that
+moment: every theme, light and dark, your primary colour and a `custom.css`. It follows a change at once. Opened alone it
+keeps its own look, light or dark like the browser.
+
+**Page settings.** The gear at the top right chooses which cards the page shows, for example without the webcam and the
+console, which Mainsail has too. The choice is kept on the printer (Moonraker's database, namespace `vrtx`), so it is the
+same in every browser. A hidden webcam or console also stops loading.
 
 **If the entry opens Mainsail again instead of the page** (over HTTPS): Mainsail is a progressive web app, and its service
 worker answers page navigations on that address with its own copy of Mainsail. `ui/nginx-mainsail.conf` lets `/vrtx/`
