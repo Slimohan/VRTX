@@ -3,7 +3,7 @@
 #   - the [include VRTX/vrtx.cfg] line in printer.cfg (a backup is kept)
 #   - the core link in your VRTX folder
 #   - the vrtx service (and vrtx-ui, its name in an earlier version)
-#   - the /vrtx/ include in the nginx site of Mainsail and/or Fluidd (a backup is kept)
+#   - the /vrtx/ includes in the nginx site of Mainsail and/or Fluidd (a backup is kept)
 #   - the VRTX entry in Mainsail's sidebar (.theme/navi.json)
 #   - [update_manager vrtx] in moonraker.conf and vrtx in moonraker.asvc (backups are kept)
 #   - the Z switch module links in Klipper and Kalico
@@ -53,11 +53,27 @@ fi
 # --- nginx -----------------------------------------------------------------
 sites="${NGINX_SITE:-/etc/nginx/sites-available/mainsail /etc/nginx/sites-available/fluidd}"
 removed=0
-if [ -z "$inst" ]; then snippet="nginx-vrtx.conf"; else snippet="/etc/nginx/vrtx/$name.conf"; fi
+if [ -z "$inst" ]; then
+    snippet="nginx-vrtx.conf"; embed="ui/nginx-mainsail.conf"
+else
+    snippet="/etc/nginx/vrtx/$name.conf"; embed="/etc/nginx/vrtx/$name-mainsail.conf"
+fi
 for site in $sites; do
     if [ -f "$site" ] && grep -qF "$snippet" "$site"; then
         sudo cp "$site" "$site.vrtx-uninstall-$stamp"
-        sudo sed -i "\|$snippet|d" "$site"
+        had_embed=0
+        grep -qF "$embed" "$site" && had_embed=1
+        sudo sed -i -e "\|$snippet|d" -e "\|$embed|d" "$site"
+        # another printer's page is still in this site: its own file takes over "inside Mainsail"
+        other=$(sed -n 's|^[[:space:]]*include \(.*\);  # VRTX page (.*|\1|p' "$site" | head -n 1)
+        case "$other" in
+            */ui/nginx-vrtx.conf) other="${other%nginx-vrtx.conf}nginx-mainsail.conf" ;;
+            /etc/nginx/vrtx/*.conf) other="${other%.conf}-mainsail.conf" ;;
+            *) other="" ;;
+        esac
+        if [ $had_embed -eq 1 ] && [ -n "$other" ] && [ -f "$other" ]; then
+            sudo sed -i "0,/server[[:space:]]*{/s||&\n    include $other;  # VRTX inside Mainsail|" "$site"
+        fi
         if sudo nginx -t >/dev/null 2>&1; then
             sudo systemctl reload nginx
             echo "nginx: /$name/ removed from $site (backup: $site.vrtx-uninstall-$stamp)"
@@ -69,7 +85,7 @@ for site in $sites; do
     fi
 done
 if [ -n "$inst" ] && [ -f "/etc/nginx/vrtx/$name.conf" ]; then
-    sudo rm -f "/etc/nginx/vrtx/$name.conf"
+    sudo rm -f "/etc/nginx/vrtx/$name.conf" "/etc/nginx/vrtx/$name-mainsail.conf"
 fi
 [ $removed -eq 1 ] || echo "nginx: nothing to remove"
 

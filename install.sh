@@ -14,8 +14,8 @@
 #   2. Links the optional Z switch module into Klipper and Kalico.
 #   3. Sets up the VRTX page: a service, the page at http://<printer>/vrtx/
 #      through the web server of Mainsail and/or Fluidd, a VRTX entry in
-#      Mainsail's sidebar (Fluidd has none), and VRTX in the Moonraker update
-#      panel. Needs sudo for the service and nginx.
+#      Mainsail's sidebar that opens the page inside Mainsail (Fluidd has
+#      none), and VRTX in the Moonraker update panel. Needs sudo for the service and nginx.
 #
 # Usage: ./install.sh [path to klipper or kalico, ...]   (default: ~/klipper ~/kalico)
 #   CONF=/path/to/config ./install.sh   if your config folder is not ~/printer_data/config
@@ -24,6 +24,7 @@
 #                                       (without a terminal, and without these, you get nudge and 10 tools)
 #   NO_WEB=1 ./install.sh               to skip step 3
 #   NGINX_SITE=/etc/nginx/sites-available/<name> ./install.sh   if your Mainsail or Fluidd site file has another name
+#   EMBED=0 ./install.sh                the VRTX entry opens the page on its own, not inside Mainsail
 #
 # Several printers on one computer (KIAUH instances, ~/printer_<NAME>_data):
 #   CONF=~/printer_<NAME>_data/config ./install.sh
@@ -311,6 +312,16 @@ UNIT
         sudo mkdir -p /etc/nginx/vrtx && sudo install -m 644 "$tmp" "$snippet" || echo "nginx: could not write $snippet (sudo?)"
         rm -f "$tmp"
     fi
+    # The page inside Mainsail's main area (Mainsail only, one include per site serves all printers).
+    if [ -z "$inst" ]; then
+        embed="$here/ui/nginx-mainsail.conf"
+    else
+        embed="/etc/nginx/vrtx/$name-mainsail.conf"
+        tmp=$(mktemp)
+        sed "s|/vrtx/mainsail.js|/$name/mainsail.js|" "$here/ui/nginx-mainsail.conf" > "$tmp"
+        sudo mkdir -p /etc/nginx/vrtx && sudo install -m 644 "$tmp" "$embed" || echo "nginx: could not write $embed (sudo?)"
+        rm -f "$tmp"
+    fi
     if [ -n "$NGINX_SITE" ]; then
         sites="$NGINX_SITE"
     else
@@ -350,6 +361,22 @@ UNIT
                 echo "nginx: NOT SET UP. Adding /$name/ made nginx's check fail, so $site was restored unchanged:"
                 echo "$nginxerr" | grep -i 'emerg\|error' | sed 's/^/    /'
                 echo "  The VRTX page is only at http://<this computer>:$pport/ until this is fixed."
+            fi
+        fi
+        # Open the page inside Mainsail. Without it the sidebar entry is a plain link to /$name/.
+        if [ "${EMBED:-1}" != 0 ] && [ -f "$site" ] && grep -qF "$snippet" "$site" && { [ "${site##*/}" = mainsail ] || grep -q "^[[:space:]]*root[[:space:]].*mainsail" "$site"; }; then
+            if grep -q "# VRTX inside Mainsail" "$site"; then
+                echo "nginx: VRTX already opens inside Mainsail ($site)"
+            else
+                sudo cp "$site" "$site.$name-embed-backup"
+                if sudo sed -i "0,/server[[:space:]]*{/s||&\n    include $embed;  # VRTX inside Mainsail|" "$site" && nginxerr=$(sudo nginx -t 2>&1); then
+                    sudo systemctl reload nginx
+                    echo "nginx: VRTX opens inside Mainsail (backup: $site.$name-embed-backup)"
+                else
+                    sudo cp "$site.$name-embed-backup" "$site"
+                    echo "nginx: VRTX cannot open inside Mainsail, $site was restored. The sidebar entry opens /$name/ as a page of its own:"
+                    echo "$nginxerr" | grep -i 'emerg\|error' | sed 's/^/    /'
+                fi
             fi
         fi
     done

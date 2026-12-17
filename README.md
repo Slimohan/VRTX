@@ -682,15 +682,18 @@ keys and Page up / Page down), Nozzle is centred, and the offsets; the Calibrati
 and the Calibrate button of a card is **Align**. Without `vrtx_tools.cfg` the buttons
 fall back to `SELECT_TOOL` and `SET_TOOL_TEMPERATURE`.
 
-**Mainsail opens Mainsail instead of the page.** Mainsail is a progressive web app: once a browser has opened
-Mainsail, Mainsail's service worker answers every page navigation on that address with Mainsail itself (it only lets
-`/access`, `/api`, `/printer`, `/server`, `/websocket` and `/webcam*` through), so `http://<printer>/vrtx/` and the
-sidebar entry show Mainsail in that browser, while a fresh browser or `curl` gets the VRTX page. A forced reload
-(Ctrl+Shift+R) gets past it once. The lasting fix is to open the page on an address of its own, where Mainsail's service
-worker does not exist: another host name or port in front of the same `/vrtx/` route. With a reverse proxy, for
-example Traefik, a router for `vrtx.<your domain>` to the printer with an `addPrefix` middleware (`prefix: /vrtx`);
-then point the sidebar entry at it (`href` in `.theme/navi.json`, `"target": "_blank"`). The page itself works under any
-prefix, its calls to Moonraker are relative.
+**Inside Mainsail.** The sidebar entry opens the page in Mainsail's main area; the sidebar and the top bar with the
+emergency stop stay. Any other entry of the sidebar, the logo or the Back button of the browser closes it, and the page
+then stops its polling and the webcam stream. Ctrl+click opens it in a tab of its own, and `http://<printer>/vrtx/` still
+shows it alone. No file of Mainsail is changed: nginx adds one script tag (`ui/mainsail.js`) to Mainsail's `index.html` on
+the way out, so Mainsail updates as usual. The idea comes from
+[MedusaHC Mainsail](https://github.com/Irbis3D/MedusaHC-Mainsail). To switch it off, delete the line with
+`# VRTX inside Mainsail` from the nginx site and run `sudo systemctl reload nginx`; `EMBED=0 ./install.sh` does not add it.
+
+**If the entry opens Mainsail again instead of the page** (over HTTPS): Mainsail is a progressive web app, and its service
+worker answers page navigations on that address with its own copy of Mainsail. `ui/nginx-mainsail.conf` lets `/vrtx/`
+through, but a browser that used Mainsail before gets the new service worker in the background: load Mainsail once or
+twice more. The entry needs `"href": "/vrtx/"` in `.theme/navi.json`; a link to another host name opens as a normal link.
 
 **Locked while printing.** While a print runs or is paused, Mount, Dock, Calibrate and Reload saved offsets are
 switched off on the page, so a tap cannot move the toolhead in the middle of a print. Temperatures, fans and the
@@ -723,9 +726,12 @@ without leaving the page.
   as `<site>.vrtx-backup`. Because the page shares the address of your interface, it works however you reach the
   printer (IP address, host name, VPN). If your site file has another name, run
   `NGINX_SITE=/etc/nginx/sites-available/<name> ./install.sh`.
+- **The page inside Mainsail.** A second `include` line, for `ui/nginx-mainsail.conf`, only in the site of Mainsail, checked
+  and backed up the same way (`<site>.vrtx-embed-backup`). With several printers on one site, one line serves them all;
+  uninstalling one of them leaves it in place for the others.
 - **The sidebar entry.** Mainsail reads extra sidebar entries from `.theme/navi.json` in the config folder. The
   installer adds the VRTX entry from `examples/mainsail/navi.json` to that file, keeping any entries you already
-  have. It opens the page in the same tab; change `"target"` to `"_blank"` for a new tab.
+  have. It opens the page inside Mainsail.
 - **The update panel.** An `[update_manager vrtx]` section in `moonraker.conf`, and `vrtx` in
   `moonraker.asvc` so Moonraker may restart the page after an update.
 
@@ -783,13 +789,19 @@ bed-Z changer were compared step by step with its own tool change macros. On tha
 real switches) the configuration loads, `VRTX_CHECK` is clean and the `DRY=1` plans are right, and `install.sh` was run on its
 Pi (which showed the service name bug that is fixed now). Its real dock moves have not been run yet.
 
+The page inside Mainsail was tested with the files of Mainsail v2.19.0 in a headless Chrome against a fake Moonraker: opening
+and closing it, reload, Back, the collapsed sidebar, phone width, and a browser that already had Mainsail's service worker. It also
+runs on a five tool printer (Mainsail v2.19.0, nginx 1.26, over HTTPS through a reverse proxy). The web part of `install.sh` and
+`uninstall.sh` was run with a real nginx on copies of a printer's files, with `sudo` and `systemctl` replaced by stand-ins: a new
+install, a second run, an update from the version before, `EMBED=0`, an nginx that refuses the new line, Mainsail next to Fluidd,
+and two printers on one Mainsail; after `uninstall.sh` the nginx sites were as before.
+
 The camera method and the installer questions were tested like the rest: in batch mode on Klipper v0.14.0, Klipper v0.13 and Kalico, with the real klipper-toolchanger. The alignment session (`VRTX_START`, `VRTX_MOVE` with its limits, `VRTX_SET_TOOL` for the reference tool and the others, `VRTX_LOAD_TOOL`, `VRTX_END`) was run with both offset methods, `VRTX_CALIBRATE` and `VRTX_CALIBRATE_Z` were checked for their refusals and, with a stand-in switch, for the Z offsets next to saved X and Y offsets, and `VRTX_CHECK` for both methods. `config/build_config.py` was run for both methods and one to eight tools, and every result loaded and passed `VRTX_CHECK` with exactly as many T commands as tools. The installer's two questions were answered through a terminal session (wrong answers included), and the `.new` file, an existing `vrtx.cfg` and a scripted install were tried. The Alignment tab was opened in a headless browser against a fake Moonraker. Not tried: a real camera, a real webcam stream, the LED ring, the click-to-centre scale, and the installer on a real Pi.
 
 **Not tested: real hardware.** Batch mode has no Nudge, no switch that triggers and no moving printer. The stand-in
 probe uses the sign convention of the klipper-toolchanger code; whether the offsets come out with the
 right sign on a real printer needs the check described under "Sign convention". Waiting for temperatures
-(`WAIT=1`) cannot be checked in batch mode, fan speeds could not be read back, and the Mainsail sidebar entry was not tried
-in a real Mainsail, nor was anything tried in a real Fluidd. Nothing was tried on a real tool changer.
+(`WAIT=1`) cannot be checked in batch mode, fan speeds could not be read back, and nothing was tried in a real Fluidd. Nothing was tried on a real tool changer.
 
 The first run needs care: keep a hand near the emergency stop, start with `safe_z` generously high, check the Nudge
 and switch positions at low speed, and run `VRTX_Z_PROBE_ACCURACY` before you trust the Z values from a switch.
