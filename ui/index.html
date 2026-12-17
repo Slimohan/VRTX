@@ -34,7 +34,11 @@
   nav.tabs button.tab { border-radius:20px; }
   nav.tabs button.tab.sel { background:var(--acc); border-color:var(--acc); color:var(--acc-fg); font-weight:600; }
   #set_b { border-radius:20px; padding:5px 9px; line-height:0; } #set_b svg { width:18px; height:18px; fill:currentColor; }
-  #setdlg label { display:flex; gap:10px; align-items:center; padding:6px 0; color:var(--fg); font-size:15px; cursor:pointer; }
+  .setrow { display:flex; align-items:center; border-radius:6px; }
+  .setrow label { flex:1; display:flex; gap:10px; align-items:center; padding:8px 0; color:var(--fg); font-size:15px; cursor:pointer; }
+  .setrow.drag { background:color-mix(in srgb, var(--acc) 22%, transparent); }
+  .setrow button.grip { flex:none; padding:6px 10px; min-height:0; line-height:0; border-color:transparent; background:transparent; box-shadow:none; color:var(--mute); cursor:grab; touch-action:none; }
+  .setrow.drag button.grip { cursor:grabbing; } .grip svg { width:20px; height:20px; fill:currentColor; }
   .hidden, .off { display:none !important; }
   /* Alignment tab (camera calibration) */
   #tab_align { max-width:var(--page-max); margin:0 auto; padding:16px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr); }
@@ -205,6 +209,7 @@
   .ms button:not(.spcard):hover:enabled { filter:brightness(1.15); }
   .ms button.primary, .ms nav.tabs button.tab.sel { background:var(--acc); color:var(--acc-fg); }
   .ms button.warn { color:var(--bad); }
+  .ms .setrow button.grip { background:transparent; box-shadow:none; }
   .ms nav.tabs button.tab, .ms #set_b { border-radius:20px; }
   .ms select, .ms input { border-radius:var(--ms-radius); border-color:var(--ms-field); }
   .ms dialog { border:0; border-radius:var(--ms-radius); background:linear-gradient(var(--card),var(--card)), var(--bg); }
@@ -239,7 +244,7 @@
     <div class="note" id="fc_hint"></div>
   </section>
   <div class="cards" id="cards"></div>
-  <div class="live both" id="live">
+  <div class="live both">
   <section id="sec_cam">
     <h2>Webcam</h2>
     <div id="wc_view"><img id="wc_img" alt="webcam"><div id="wc_note">Looking for a webcam...</div></div>
@@ -337,8 +342,8 @@
 <dialog id="setdlg">
   <b>Show on this page</b>
   <div id="set_list" style="margin:10px 0"></div>
-  <div class="note">Saved on the printer, for every browser. A hidden webcam or console also stops loading.</div>
-  <div class="bar" style="margin-top:14px"><button type="button" class="primary" id="set_close">Close</button></div>
+  <div class="note">Drag a row to change the order. Saved on the printer, for every browser. A hidden webcam or console also stops loading.</div>
+  <div class="bar" style="margin-top:14px"><button type="button" class="primary" id="set_close">Close</button> <button type="button" id="set_reset">Default order</button></div>
 </dialog>
 
 <dialog id="sdlg" class="wide">
@@ -495,48 +500,120 @@ if (ms) {
   } catch (e) { document.documentElement.classList.remove("ms"); document.documentElement.removeAttribute("style"); }
 }
 
-// ---------------------------------------------------------------- page settings: which cards are shown
+// ---------------------------------------------------------------- page settings: which cards are shown, and their order
 // Kept by the page server in Moonraker's database, so every browser shows the same. This browser
 // keeps a copy, for the first moment and for when the server cannot answer.
-const CARDS = [["bar", "Heaters off, tool list and bed", ".sec-bar"], ["check", "Filament check", "#fcheck"], ["cam", "Webcam", "#sec_cam"],
-               ["con", "Console", "#sec_con"], ["cal", "Calibration", ".sec-cal"], ["off", "Offsets", ".sec-off"], ["log", "Tool changes", "#logbox"]];
-let hidden = [];
-try { hidden = JSON.parse(store.get("vrtx_hide", "[]")).filter(x => CARDS.some(c => c[0] === x)); } catch (e) { hidden = []; }
+// id, name, element, and where it goes: a row of its own, or next to its neighbours (live: two
+// wide ones, panel: up to three).
+const CARDS = [["bar", "Heaters off, tool list and bed", ".sec-bar", ""], ["check", "Filament check", "#fcheck", ""], ["tools", "Tools", "#cards", ""],
+               ["cam", "Webcam", "#sec_cam", "live"], ["con", "Console", "#sec_con", "live"], ["cal", "Calibration", ".sec-cal", "panel"],
+               ["off", "Offsets", ".sec-off", "panel"], ["log", "Tool changes", "#logbox", "panel"]];
+const CARD = {}; CARDS.forEach(([id, label, sel, kind]) => { CARD[id] = { label, kind, el: document.querySelector(sel) }; });
+const DEFAULT_ORDER = CARDS.map(c => c[0]);
+// Every card once: a card the saved order does not know comes after the one it follows normally.
+function fullOrder(list) {
+  const o = Array.isArray(list) ? list.filter((x, i) => CARD[x] && list.indexOf(x) === i) : [];
+  if (!o.length) return DEFAULT_ORDER.slice();
+  DEFAULT_ORDER.forEach((x, i) => { if (!o.includes(x)) o.splice(i ? o.indexOf(DEFAULT_ORDER[i - 1]) + 1 : 0, 0, x); });
+  return o;
+}
+const knownHide = list => Array.isArray(list) ? list.filter(x => CARD[x] && x !== "tools") : [];
+let hidden = [], order = DEFAULT_ORDER.slice(), layout = "";
+try { hidden = knownHide(JSON.parse(store.get("vrtx_hide", "[]"))); order = fullOrder(JSON.parse(store.get("vrtx_order", "[]"))); } catch (e) { /* the defaults */ }
 const shown = id => !hidden.includes(id);
 function applyCards() {
-  CARDS.forEach(([id, , sel]) => document.querySelector(sel).classList.toggle("off", !shown(id)));
-  $("live").classList.toggle("both", shown("cam") && shown("con"));
-  $("live").classList.toggle("off", !shown("cam") && !shown("con"));
-  store.set("vrtx_hide", JSON.stringify(hidden));
+  store.set("vrtx_hide", JSON.stringify(hidden)); store.set("vrtx_order", JSON.stringify(order));
+  DEFAULT_ORDER.forEach(id => CARD[id].el.classList.toggle("off", !shown(id)));
+  // Rows of the page: [class, ids]. Neighbours of the same kind share one. A card that would be
+  // alone in a row next to one of the other kind goes in with it.
+  const rows = []; let run = [];
+  const flush = () => {
+    const kinds = [];
+    run.forEach(id => { const l = kinds[kinds.length - 1]; if (l && CARD[l[0]].kind === CARD[id].kind) l.push(id); else kinds.push([id]); });
+    if (kinds.length > 1 && kinds.some(k => k.length === 1)) rows.push(["panels", run]);
+    else kinds.forEach(k => rows.push([CARD[k[0]].kind === "live" ? (k.length > 1 ? "live both" : "live") : "panels", k]));
+    run = [];
+  };
+  order.filter(shown).forEach(id => { if (CARD[id].kind) run.push(id); else { flush(); rows.push(["", [id]]); } });
+  flush();
+  const key = JSON.stringify(rows);
+  if (key === layout) return;
+  layout = key;
+  const tab = $("tab_tools"), old = [...tab.children];
+  const gone = document.createElement("div"); gone.className = "off";          // the hidden cards stay in the page
+  hidden.forEach(id => gone.appendChild(CARD[id].el));
+  rows.forEach(([cls, ids]) => {
+    if (!cls) { tab.appendChild(CARD[ids[0]].el); return; }
+    const box = document.createElement("div"); box.className = cls;
+    ids.forEach(id => box.appendChild(CARD[id].el)); tab.appendChild(box);
+  });
+  tab.appendChild(gone);
+  old.forEach(e => { if (!e.childElementCount && !Object.values(CARD).some(c => c.el === e)) e.remove(); });
 }
-function setHidden(list) {
-  const was = hidden; hidden = list; applyCards();
+function setCards(hide, ord) {
+  const was = hidden; hidden = hide; order = ord; applyCards();
   if (was.includes("cam") !== hidden.includes("cam")) { if (shown("cam")) wcLoad(); else wcStop(); }
   if (was.includes("con") && shown("con")) coPoll(true);
-  CARDS.forEach(([id]) => { const b = $("set_" + id); if (b) b.checked = shown(id); });
+  drawSettings();
 }
 async function loadSettings() {
   try {
     const r = await fetch("settings", { cache: "no-store" });
     const j = r.ok ? await r.json() : {};
-    if (Array.isArray(j.hide)) setHidden(j.hide.filter(x => CARDS.some(c => c[0] === x)));
+    if (Array.isArray(j.hide)) setCards(knownHide(j.hide), fullOrder(j.order));
   } catch (e) { /* the copy of this browser stays */ }
 }
-CARDS.forEach(([id, label]) => {
-  const l = document.createElement("label"), b = document.createElement("input");
-  b.type = "checkbox"; b.id = "set_" + id; b.checked = shown(id);
-  b.onchange = async () => {
-    setHidden(b.checked ? hidden.filter(x => x !== id) : hidden.concat(id));
-    try {
-      const r = await fetch("settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hide: hidden }) });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-    } catch (e) { say("Saved only in this browser, the printer did not take it: " + e.message, "err"); }
+async function saveCards(hide, ord) {
+  setCards(hide, ord);
+  try {
+    const r = await fetch("settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hide: hidden, order }) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+  } catch (e) { say("Saved only in this browser, the printer did not take it: " + e.message, "err"); }
+}
+// The list in the dialog: a check box to show a card, a handle to drag it (mouse or finger) or
+// to move it with the arrow keys.
+const listOrder = () => [...$("set_list").children].map(r => r.dataset.card);
+function drawSettings() {
+  const list = $("set_list");
+  if (listOrder().join() !== order.join()) order.forEach(id => list.appendChild($("set_" + id).closest(".setrow")));
+  DEFAULT_ORDER.forEach(id => { $("set_" + id).checked = shown(id); });
+  $("set_reset").disabled = order.join() === DEFAULT_ORDER.join();
+}
+DEFAULT_ORDER.forEach(id => {
+  const r = document.createElement("div"), l = document.createElement("label"), b = document.createElement("input"), h = document.createElement("button");
+  r.className = "setrow"; r.dataset.card = id;
+  b.type = "checkbox"; b.id = "set_" + id;
+  if (id === "tools") { b.disabled = true; l.title = "Always shown"; }
+  b.onchange = () => saveCards(b.checked ? hidden.filter(x => x !== id) : hidden.concat(id), order);
+  h.type = "button"; h.className = "grip"; h.title = "Drag to move"; h.setAttribute("aria-label", "Move " + CARD[id].label + ", with the arrow keys");
+  h.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v2H4zM4 11h16v2H4zM4 15h16v2H4z"/></svg>';
+  const list = $("set_list");
+  h.onkeydown = ev => {
+    const up = ev.key === "ArrowUp", to = up ? r.previousElementSibling : ev.key === "ArrowDown" ? r.nextElementSibling : null;
+    if (!to) return;
+    ev.preventDefault();
+    if (up) r.after(to); else r.before(to);      // the neighbour moves, so the handle keeps the focus
+    saveCards(hidden, listOrder());
   };
-  l.append(b, label); $("set_list").appendChild(l);
+  h.onpointerdown = ev => {
+    if (ev.button) return;
+    ev.preventDefault(); h.focus(); h.setPointerCapture(ev.pointerId); r.classList.add("drag");
+    // The neighbours move past the dragged row: it stays in the document, so the finger keeps it.
+    h.onpointermove = e => {
+      for (let n; (n = r.nextElementSibling) && e.clientY > n.getBoundingClientRect().top + n.offsetHeight / 2;) r.before(n);
+      for (let n; (n = r.previousElementSibling) && e.clientY < n.getBoundingClientRect().top + n.offsetHeight / 2;) r.after(n);
+    };
+    h.onlostpointercapture = () => {
+      h.onpointermove = h.onlostpointercapture = null; r.classList.remove("drag");
+      if (listOrder().join() !== order.join()) saveCards(hidden, listOrder());
+    };
+  };
+  l.append(b, CARD[id].label); r.append(l, h); list.appendChild(r);
 });
-applyCards();
+applyCards(); drawSettings();
 $("set_b").onclick = () => $("setdlg").showModal();
 $("set_close").onclick = () => $("setdlg").close();
+$("set_reset").onclick = () => saveCards(hidden, DEFAULT_ORDER.slice());
 
 // ---------------------------------------------------------------- state
 let toolNames = [];        // e.g. ["tool T0", ...], learned from the toolchanger

@@ -27,7 +27,7 @@
 # not while printing), so the console (VRTX_TOOLS_STATUS) and the macros have
 # them too. variable_spoolman: False in _VRTX_TOOLS_SETTINGS switches it off.
 #
-# Page settings: GET and POST /settings, the cards the page hides, kept in Moonraker's
+# Page settings: GET and POST /settings, the cards the page hides and their order, kept in Moonraker's
 # database (namespace vrtx).
 #
 # Part of VRTX (github.com/Slimohan/VRTX), GPL-3.0.
@@ -140,16 +140,23 @@ def spool_info(moonraker, sid):
 
 
 # ---------------------------------------------------------------- page settings
-# Which cards the page hides: {"hide": ["cam", "con"]}. In Moonraker's database, namespace
+# Which cards the page hides, and their order: {"hide": ["cam", "con"], "order": ["tools", ...]}
+# (empty = the usual order). In Moonraker's database, namespace
 # vrtx, so they are the same in every browser and are part of a Moonraker backup.
 PAGE_NS, PAGE_KEY = "vrtx", "page"
-PAGE_CARDS = ("bar", "check", "cam", "con", "cal", "off", "log")
+PAGE_CARDS = ("bar", "check", "tools", "cam", "con", "cal", "off", "log")
 
 
 def page_settings(value):
     """Only what the page knows, whatever came in."""
-    hide = value.get("hide") if isinstance(value, dict) else None
-    return {"hide": [c for c in PAGE_CARDS if isinstance(hide, list) and c in hide]}
+    def cards(key):
+        v = value.get(key) if isinstance(value, dict) else None
+        out = []
+        for c in v if isinstance(v, list) else []:
+            if c in PAGE_CARDS and c not in out:
+                out.append(c)
+        return out
+    return {"hide": [c for c in cards("hide") if c != "tools"], "order": cards("order")}
 
 
 def load_page_settings(moonraker):

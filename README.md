@@ -706,7 +706,8 @@ moment: every theme, light and dark, your primary colour and a `custom.css`. It 
 keeps its own look, light or dark like the browser.
 
 **Page settings.** The gear at the top right chooses which cards the page shows, for example without the webcam and the
-console, which Mainsail has too. The choice is kept on the printer (Moonraker's database, namespace `vrtx`), so it is the
+console, which Mainsail has too, and in which order: drag a row by its handle, with the mouse or a finger, or use the
+arrow keys on the handle. Both are kept on the printer (Moonraker's database, namespace `vrtx`), so they are the
 same in every browser. A hidden webcam or console also stops loading.
 
 **If the entry opens Mainsail again instead of the page** (over HTTPS): Mainsail is a progressive web app, and its service
