@@ -1054,26 +1054,48 @@ async function askSpools() {
   spoolAsked = ids; spoolTime = Date.now();
   try {
     const r = await fetch("spool?ids=" + ids, { cache: "no-store" });
-    if (r.ok) spools = await r.json();
+    if (r.ok) { spools = await r.json(); if (live && !busy) refresh(); }   // the names of the spools at once, not 3 s later
   } catch (e) { /* no page server spool support or no Spoolman: show the saved filament */ }
 }
 
+// The tools, their heaters and fans hardly ever change, but asking Klipper for them one after the
+// other took three queries before the cards could be drawn. The page keeps the names and the last
+// answer in this browser: the cards are drawn from them at once (with the buttons locked), and one
+// query asks for everything. Only when the printer has other tools than the saved ones does it ask
+// again, and the page is drawn anew.
+const BASE = ["toolchanger", "save_variables", "gcode_macro _VRTX_STATE", "gcode_macro _VRTX_SETTINGS",
+              "gcode_macro _VRTX_TOOLS_SETTINGS", "gcode_macro _VRTX_LOG", "print_stats",
+              "gcode_macro _VRTX_CAMERA_SETTINGS", "gcode_macro _VRTX_CAMERA_STATE",
+              "vrtx_z_probe", "heater_bed", "toolhead"];
+let toolObjs = [];         // heaters and fans of the tools, found in the status of the tools
+function objsOf(o) {
+  const out = [];
+  toolNames.forEach(nm => { const t = o[nm]; if (t) { if (t.heater) out.push(t.heater); if (t.fan) { out.push(t.fan); out.push("fan_generic " + t.fan); } } });
+  return Array.from(new Set(out));
+}
+async function askPrinter() {
+  for (let i = 0; i < 3; i++) {
+    const o = (await api(q(BASE.concat(toolNames, toolObjs)))).result.status;
+    const names = (o.toolchanger || {}).tool_names || [];
+    if (names.join("|") !== toolNames.join("|")) { toolNames = names.slice(); continue; }
+    const objs = objsOf(o);
+    if (objs.join("|") !== toolObjs.join("|")) { toolObjs = objs; continue; }
+    return o;
+  }
+  throw new Error("the list of tools keeps changing");
+}
+let live = false;          // false while the page shows the saved answer
 async function refresh() {
   try {
-    const base = ["toolchanger", "save_variables", "gcode_macro _VRTX_STATE", "gcode_macro _VRTX_SETTINGS",
-                  "gcode_macro _VRTX_TOOLS_SETTINGS", "gcode_macro _VRTX_LOG", "print_stats",
-                  "gcode_macro _VRTX_CAMERA_SETTINGS", "gcode_macro _VRTX_CAMERA_STATE",
-                  "vrtx_z_probe", "heater_bed", "toolhead"].concat(toolNames);
-    const j = await api(q(base));
-    const o = j.result.status;
+    const o = await askPrinter();
+    live = true;
+    draw(o);
+    try { store.set("vrtx_last", JSON.stringify({ names: toolNames, objs: toolObjs, o, spools })); } catch (e) { /* full: next time without */ }
+  } catch (e) { if (!busy) say("Cannot reach Klipper: " + e.message, "err"); }
+}
+function draw(o) {
     const tc = o.toolchanger || {};
     const nums = tc.tool_numbers || [];
-    const names = tc.tool_names || [];
-    // objects of the tools: heater and fan names are in their status
-    if (names.join("|") !== toolNames.join("|")) { toolNames = names.slice(); return refresh(); }
-    const extra = [];
-    toolNames.forEach(nm => { const t = o[nm]; if (t) { if (t.heater) extra.push(t.heater); if (t.fan) { extra.push(t.fan); extra.push("fan_generic " + t.fan); } } });
-    if (extra.length) { const j2 = await api(q(Array.from(new Set(extra)))); Object.assign(o, j2.result.status); }
 
     const st = o["gcode_macro _VRTX_SETTINGS"];
     refTool = st && st.reference_tool !== undefined ? Number(st.reference_tool) : 0;
@@ -1081,8 +1103,8 @@ async function refresh() {
     hasVrtxTools = !!o["gcode_macro _VRTX_TOOLS_SETTINGS"];
     toolSettings = o["gcode_macro _VRTX_TOOLS_SETTINGS"] || {};
     const ps = o.print_stats || {};
-    printing = ps.state === "printing" || ps.state === "paused";
-    $("g_lock").classList.toggle("hidden", !printing);
+    printing = !live || ps.state === "printing" || ps.state === "paused";   // saved answer: nothing to press yet
+    $("g_lock").classList.toggle("hidden", !(live && printing));
     ["c_all", "c_xy", "c_z", "b_apply"].forEach(id => { $(id).disabled = printing; });
     $("g_note").textContent = hasVrtxTools ? "" :
       "vrtx_tools.cfg is not loaded: the buttons use SELECT_TOOL and SET_TOOL_TEMPERATURE, there are no T0 ... T9 macros and no standby handling.";
@@ -1091,7 +1113,7 @@ async function refresh() {
     const v = (o.save_variables && o.save_variables.variables) || {};
     filRaw = {}; nums.forEach(n => { const f = v["t" + n + "_filament"]; if (f && typeof f === "object") filRaw[n] = f; });
     filaments = {}; nums.forEach(n => { if (filRaw[n]) filaments[n] = withSpool(filRaw[n]); });
-    askSpools();
+    if (live) askSpools();
     const ck = nums.join(",");
     if (ck !== cardKey) { cardKey = ck; buildCards(nums); }
     updateCards(o, nums, v);
@@ -1113,9 +1135,8 @@ async function refresh() {
     });
     $("off_note").classList.toggle("hidden", !marked);
     showLog(o["gcode_macro _VRTX_LOG"], v.vrtx_stats || {}, nums, ps);
-    filamentCheck(ps.filename || "", ps.state, nums);
-    if (!busy && $("status").textContent === "Connecting...") say("Ready.", "ok");
-  } catch (e) { if (!busy) say("Cannot reach Klipper: " + e.message, "err"); }
+    if (live) filamentCheck(ps.filename || "", ps.state, nums);
+    if (live && !busy && $("status").textContent === "Connecting...") say("Ready.", "ok");
 }
 
 // ---------------------------------------------------------------- tool changes: statistics and the last ones
@@ -1398,6 +1419,12 @@ coPoll(true); if (shown("cam")) wcLoad();
 loadSettings();
 
 showTab(store.get("vrtx_tab", "tools"));
+try {
+  const last = JSON.parse(store.get("vrtx_last", "null"));
+  if (last && Array.isArray(last.names) && Array.isArray(last.objs) && last.o && last.o.toolchanger) {
+    toolNames = last.names; toolObjs = last.objs; spools = last.spools || {}; draw(last.o);
+  }
+} catch (e) { /* the saved answer is not used: it is drawn after the first query */ }
 refresh(); setInterval(() => { if (!busy) refresh(); }, 3000);
   // Behind the web server of Mainsail or Fluidd (/vrtx/) the page replaces their screen, so offer the way back
   // (not inside Mainsail's main area, see mainsail.js: its sidebar is still there).
